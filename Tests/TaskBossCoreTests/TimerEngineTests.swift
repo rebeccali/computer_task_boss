@@ -1,0 +1,110 @@
+import Foundation
+import XCTest
+@testable import TaskBossCore
+
+private final class MutableClock: @unchecked Sendable {
+    var now: Date
+    init(_ start: Date = Date(timeIntervalSince1970: 1_700_000_000)) {
+        self.now = start
+    }
+    func advance(by seconds: TimeInterval) {
+        now = now.addingTimeInterval(seconds)
+    }
+}
+
+final class TimerEngineTests: XCTestCase {
+    @MainActor
+    func testStartTickAndExpire() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+
+        var expiredTitle: String?
+        engine.onExpired = { _, title in
+            expiredTitle = title
+        }
+
+        let task = TaskItem(lineIndex: 0, title: "Deep work", isCompleted: false)
+        engine.start(task: task, durationMinutes: 25)
+
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 1500, accuracy: 0.01)
+
+        clock.advance(by: 300)
+        engine.tick()
+        XCTAssertEqual(engine.remainingSeconds, 1200, accuracy: 0.01)
+        XCTAssertEqual(engine.progress, 0.2, accuracy: 0.001)
+        XCTAssertNil(expiredTitle)
+
+        clock.advance(by: 1200)
+        engine.tick()
+        XCTAssertTrue(engine.state.isExpired)
+        XCTAssertEqual(engine.remainingSeconds, 0)
+        XCTAssertEqual(engine.progress, 1.0)
+        XCTAssertEqual(expiredTitle, "Deep work")
+    }
+
+    @MainActor
+    func testPauseAndResumePreservesRemainingTime() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+
+        engine.start(taskID: "t1", taskTitle: "Write docs", durationSeconds: 600)
+        clock.advance(by: 120)
+        engine.pause()
+
+        XCTAssertTrue(engine.state.isPaused)
+        XCTAssertEqual(engine.remainingSeconds, 480, accuracy: 0.01)
+
+        // Wall clock advances while paused — remaining time must NOT decrease
+        clock.advance(by: 1000)
+        engine.tick()
+        XCTAssertTrue(engine.state.isPaused)
+        XCTAssertEqual(engine.remainingSeconds, 480, accuracy: 0.01)
+
+        engine.resume()
+        XCTAssertTrue(engine.state.isRunning)
+        clock.advance(by: 80)
+        engine.tick()
+        XCTAssertEqual(engine.remainingSeconds, 400, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testSnooze10And30MinutesFromExpiredState() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+
+        engine.start(taskID: "line-2", taskTitle: "Refactor parser", durationSeconds: 60)
+        clock.advance(by: 65)
+        engine.tick()
+        XCTAssertTrue(engine.state.isExpired)
+
+        engine.snooze(minutes: 10)
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.state.activeTaskTitle, "Refactor parser")
+        XCTAssertEqual(engine.remainingSeconds, 600, accuracy: 0.01)
+
+        engine.snooze(minutes: 30)
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 1800, accuracy: 0.01)
+    }
+
+    func testTimerFormatterFormattingAndTruncation() {
+        XCTAssertEqual(TimerFormatter.format(seconds: 0), "00:00")
+        XCTAssertEqual(TimerFormatter.format(seconds: 59), "00:59")
+        XCTAssertEqual(TimerFormatter.format(seconds: 1500), "25:00")
+        XCTAssertEqual(TimerFormatter.format(seconds: 3661), "1:01:01")
+
+        let shortLabel = TimerFormatter.menuBarLabel(taskTitle: "Inbox", remainingSeconds: 900)
+        XCTAssertEqual(shortLabel, "Inbox  15:00")
+
+        let longTitle = "This is a very long task title that should be truncated cleanly"
+        let truncated = TimerFormatter.menuBarLabel(
+            taskTitle: longTitle,
+            remainingSeconds: 600,
+            isPaused: true,
+            maxTaskCharacters: 16
+        )
+        XCTAssertTrue(truncated.contains("…"))
+        XCTAssertTrue(truncated.contains("⏸ 10:00"))
+    }
+}

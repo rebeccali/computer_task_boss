@@ -1,0 +1,25 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Unit Tests
+        run: chmod +x scripts/*.sh scripts/*.swift && ./scripts/run-tests.sh
+
+      - name: Build Task Boss.app
+        run: ./scripts/build-app.sh
+
+      - name: Verify Bundle Signature & Info.plist
+        run: |
+          codesign --verify --deep --strict "dist/Task Boss.app"
+          plutil -lint "dist/Task Boss.app/Contents/Info.plist"

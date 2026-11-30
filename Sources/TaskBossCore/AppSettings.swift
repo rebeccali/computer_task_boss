@@ -1,0 +1,97 @@
+import Combine
+import Foundation
+
+/// Persistent user preferences for Task Boss.
+@MainActor
+public final class AppSettings: ObservableObject {
+    private enum Keys {
+        static let markdownFilePath = "taskboss.markdownFilePath"
+        static let triggerOnScreenWake = "taskboss.triggerOnScreenWake"
+        static let triggerOnSystemWake = "taskboss.triggerOnSystemWake"
+        static let triggerOnUnlock = "taskboss.triggerOnUnlock"
+        static let triggerOnAppLaunch = "taskboss.triggerOnAppLaunch"
+        static let promptWhenTimerRunning = "taskboss.promptWhenTimerRunning"
+        static let playChimeOnTimeUp = "taskboss.playChimeOnTimeUp"
+        static let respectDoNotDisturb = "taskboss.respectDoNotDisturb"
+        static let chimeVolume = "taskboss.chimeVolume"
+        static let defaultPresetMinutes = "taskboss.defaultPresetMinutes"
+        static let wakeCooldownSeconds = "taskboss.wakeCooldownSeconds"
+    }
+
+    private let defaults: UserDefaults
+
+    @Published public var markdownFilePath: String {
+        didSet { defaults.set(markdownFilePath, forKey: Keys.markdownFilePath) }
+    }
+
+    /// Trigger when display wakes from screen off / display sleep.
+    @Published public var triggerOnScreenWake: Bool {
+        didSet { defaults.set(triggerOnScreenWake, forKey: Keys.triggerOnScreenWake) }
+    }
+
+    /// Trigger when Mac wakes from system sleep / laptop lid open.
+    @Published public var triggerOnSystemWake: Bool {
+        didSet { defaults.set(triggerOnSystemWake, forKey: Keys.triggerOnSystemWake) }
+    }
+
+    /// Trigger when user unlocks the screen / logs back in.
+    @Published public var triggerOnUnlock: Bool {
+        didSet { defaults.set(triggerOnUnlock, forKey: Keys.triggerOnUnlock) }
+    }
+
+    /// Trigger immediately when Task Boss launches (e.g. on macOS login).
+    @Published public var triggerOnAppLaunch: Bool {
+        didSet { defaults.set(triggerOnAppLaunch, forKey: Keys.triggerOnAppLaunch) }
+    }
+
+    /// Whether wake events should re-prompt even if a focus timer is already running.
+    @Published public var promptWhenTimerRunning: Bool {
+        didSet { defaults.set(promptWhenTimerRunning, forKey: Keys.promptWhenTimerRunning) }
+    }
+
+    @Published public var playChimeOnTimeUp: Bool {
+        didSet { defaults.set(playChimeOnTimeUp, forKey: Keys.playChimeOnTimeUp) }
+    }
+
+    @Published public var respectDoNotDisturb: Bool {
+        didSet { defaults.set(respectDoNotDisturb, forKey: Keys.respectDoNotDisturb) }
+    }
+
+    @Published public var chimeVolume: Double {
+        didSet { defaults.set(chimeVolume, forKey: Keys.chimeVolume) }
+    }
+
+    @Published public var defaultPresetMinutes: Int {
+        didSet { defaults.set(defaultPresetMinutes, forKey: Keys.defaultPresetMinutes) }
+    }
+
+    @Published public var wakeCooldownSeconds: TimeInterval {
+        didSet { defaults.set(wakeCooldownSeconds, forKey: Keys.wakeCooldownSeconds) }
+    }
+
+    public var markdownFileURL: URL {
+        URL(fileURLWithPath: (markdownFilePath as NSString).expandingTildeInPath)
+    }
+
+    public static var defaultMarkdownPath: String {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")
+        return docs.appendingPathComponent("task-boss-tasks.md").path
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+
+        self.markdownFilePath = defaults.string(forKey: Keys.markdownFilePath) ?? Self.defaultMarkdownPath
+        self.triggerOnScreenWake = defaults.object(forKey: Keys.triggerOnScreenWake) as? Bool ?? true
+        self.triggerOnSystemWake = defaults.object(forKey: Keys.triggerOnSystemWake) as? Bool ?? true
+        self.triggerOnUnlock = defaults.object(forKey: Keys.triggerOnUnlock) as? Bool ?? true
+        self.triggerOnAppLaunch = defaults.object(forKey: Keys.triggerOnAppLaunch) as? Bool ?? true
+        self.promptWhenTimerRunning = defaults.object(forKey: Keys.promptWhenTimerRunning) as? Bool ?? false
+        self.playChimeOnTimeUp = defaults.object(forKey: Keys.playChimeOnTimeUp) as? Bool ?? true
+        self.respectDoNotDisturb = defaults.object(forKey: Keys.respectDoNotDisturb) as? Bool ?? true
+        self.chimeVolume = defaults.object(forKey: Keys.chimeVolume) as? Double ?? 0.55
+        self.defaultPresetMinutes = defaults.object(forKey: Keys.defaultPresetMinutes) as? Int ?? 25
+        self.wakeCooldownSeconds = defaults.object(forKey: Keys.wakeCooldownSeconds) as? TimeInterval ?? 8.0
+    }
+}

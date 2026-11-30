@@ -1,0 +1,364 @@
+import SwiftUI
+import TaskBossCore
+
+struct TaskPromptView: View {
+    @ObservedObject var taskStore: MarkdownTaskStore
+    @ObservedObject var settings: AppSettings
+
+    let headerBadge: String
+    let subtitle: String
+    let onStartTask: (TaskItem, Int) -> Void
+    let onDismiss: () -> Void
+
+    @State private var selectedTaskID: String?
+    @State private var selectedPresetMinutes: Int = 25
+    @State private var customMinutesText: String = ""
+    @State private var isUsingCustomDuration: Bool = false
+    @State private var newTaskTitle: String = ""
+    @FocusState private var isQuickAddFocused: Bool
+    @FocusState private var isCustomFieldFocused: Bool
+
+    private let presets = [15, 25, 45, 60]
+
+    private var effectiveMinutes: Int? {
+        if isUsingCustomDuration {
+            guard let value = Int(customMinutesText.trimmingCharacters(in: .whitespaces)), value > 0 else {
+                return nil
+            }
+            return min(value, 720)
+        }
+        return selectedPresetMinutes
+    }
+
+    private var selectedTask: TaskItem? {
+        if let id = selectedTaskID, let found = taskStore.incompleteTasks.first(where: { $0.id == id }) {
+            return found
+        }
+        return nil
+    }
+
+    private var canStart: Bool {
+        selectedTask != nil && effectiveMinutes != nil
+    }
+
+    var body: some View {
+        ZStack {
+            // Full-screen frosted glass backdrop — clicking anywhere outside the card dismisses it
+            VisualEffectBackground(material: .fullScreenUI, blendingMode: .behindWindow)
+                .ignoresSafeArea()
+            Color.black.opacity(0.32)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onDismiss()
+                }
+
+            // Centered focus card
+            VStack(spacing: 0) {
+                headerSection
+                Divider().opacity(0.4)
+                quickAddSection
+                taskListSection
+                Divider().opacity(0.4)
+                timerAndActionFooter
+            }
+            .frame(width: 640)
+            .frame(maxHeight: 680)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.regularMaterial)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 36, y: 18)
+            .padding(32)
+        }
+        .onAppear {
+            selectedPresetMinutes = presets.contains(settings.defaultPresetMinutes)
+                ? settings.defaultPresetMinutes
+                : 25
+            taskStore.load()
+            if selectedTaskID == nil {
+                selectedTaskID = taskStore.incompleteTasks.first?.id
+            }
+        }
+    }
+
+    private var headerSection: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "target")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Text(headerBadge.uppercased())
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("What are you focusing on?")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button(action: onDismiss) {
+                HStack(spacing: 4) {
+                    Text("Skip")
+                        .font(.system(size: 12, weight: .medium))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+            .help("Click outside or press Esc to skip for now")
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 24)
+        .padding(.bottom, 18)
+    }
+
+    private var quickAddSection: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "plus.circle.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(Color.accentColor)
+
+            TextField("Add a new task and press Return…", text: $newTaskTitle)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .focused($isQuickAddFocused)
+                .onSubmit {
+                    addQuickTask()
+                }
+
+            if !newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button("Add") {
+                    addQuickTask()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+
+    private var taskListSection: some View {
+        Group {
+            if taskStore.incompleteTasks.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 36))
+                        .foregroundStyle(.green.opacity(0.85))
+                    Text("All caught up!")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("Add a new task above to start a focused session.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 190)
+                .padding()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(taskStore.incompleteTasks) { task in
+                            taskRow(task)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+                }
+                .frame(minHeight: 180, maxHeight: 310)
+            }
+        }
+    }
+
+    private func taskRow(_ task: TaskItem) -> some View {
+        let isSelected = (task.id == selectedTaskID)
+        return Button {
+            selectedTaskID = task.id
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(task.title)
+                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    if let section = task.section, section.lowercased() != "tasks" {
+                        Text(section)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                if isSelected {
+                    Text("Selected")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.6) : Color.clear,
+                        lineWidth: 1.5
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var timerAndActionFooter: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 8) {
+                Text("Timer:")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                ForEach(presets, id: \.self) { minutes in
+                    let active = !isUsingCustomDuration && selectedPresetMinutes == minutes
+                    Button {
+                        isUsingCustomDuration = false
+                        selectedPresetMinutes = minutes
+                        isCustomFieldFocused = false
+                    } label: {
+                        Text("\(minutes)m")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(
+                                Capsule().fill(active ? Color.accentColor : Color.primary.opacity(0.08))
+                            )
+                            .foregroundStyle(active ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Custom duration pill
+                HStack(spacing: 4) {
+                    TextField("Custom", text: $customMinutesText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .frame(width: 52)
+                        .multilineTextAlignment(.center)
+                        .focused($isCustomFieldFocused)
+                        .onChange(of: customMinutesText) { _, newValue in
+                            let filtered = newValue.filter(\.isNumber)
+                            if filtered != newValue {
+                                customMinutesText = filtered
+                            }
+                            isUsingCustomDuration = !filtered.isEmpty
+                        }
+                        .onSubmit {
+                            startIfReady()
+                        }
+
+                    Text("min")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isUsingCustomDuration ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.06))
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        isUsingCustomDuration ? Color.accentColor : Color.clear,
+                        lineWidth: 1.2
+                    )
+                )
+
+                Spacer()
+            }
+
+            HStack {
+                Text("Click outside or press Esc to dismiss")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+
+                Spacer()
+
+                Button {
+                    startIfReady()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 12))
+                        if let mins = effectiveMinutes {
+                            Text("Start Focus (\(mins) min)")
+                                .font(.system(size: 14, weight: .semibold))
+                        } else {
+                            Text("Enter Valid Minutes")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 11)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(canStart ? Color.accentColor : Color.secondary.opacity(0.3))
+                    )
+                    .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canStart)
+                .keyboardShortcut(.return, modifiers: [.command])
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+    }
+
+    private func addQuickTask() {
+        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let created = taskStore.addTask(title: trimmed) {
+            selectedTaskID = created.id
+            newTaskTitle = ""
+        }
+    }
+
+    private func startIfReady() {
+        guard let task = selectedTask, let mins = effectiveMinutes else { return }
+        onStartTask(task, mins)
+    }
+}

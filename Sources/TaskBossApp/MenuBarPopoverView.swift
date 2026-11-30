@@ -1,0 +1,295 @@
+import SwiftUI
+import TaskBossCore
+
+struct MenuBarPopoverView: View {
+    @ObservedObject var taskStore: MarkdownTaskStore
+    @ObservedObject var timerEngine: TimerEngine
+    @ObservedObject var settings: AppSettings
+
+    let onToggleTask: (TaskItem) -> Void
+    let onStartTask: (TaskItem, Int) -> Void
+    let onOpenFullPrompt: () -> Void
+    let onOpenMarkdownFile: () -> Void
+    let onOpenSettings: () -> Void
+    let onQuit: () -> Void
+
+    @State private var newTaskTitle = ""
+    @State private var showCompleted = false
+    @State private var hoveredTaskID: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            activeSessionBanner
+            quickAddBar
+            Divider()
+            taskListScroll
+            Divider()
+            footerBar
+        }
+        .frame(width: 350)
+        .frame(maxHeight: 520)
+        .onAppear {
+            taskStore.load()
+        }
+    }
+
+    @ViewBuilder
+    private var activeSessionBanner: some View {
+        switch timerEngine.state {
+        case .idle:
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Task Boss")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                    Text("No active focus timer")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Pick Task") {
+                    onOpenFullPrompt()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Color.primary.opacity(0.03))
+
+        case .running(_, let title, _, _), .paused(_, let title, _, _):
+            let isPaused = timerEngine.state.isPaused
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(isPaused ? "PAUSED" : "FOCUSING", systemImage: isPaused ? "pause.circle.fill" : "timer")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(isPaused ? .orange : Color.accentColor)
+                    Spacer()
+                    Text(TimerFormatter.format(seconds: timerEngine.remainingSeconds))
+                        .font(.system(size: 16, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.primary)
+                }
+
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+
+                ProgressView(value: timerEngine.progress)
+                    .tint(isPaused ? .orange : Color.accentColor)
+
+                HStack(spacing: 8) {
+                    Button(isPaused ? "Resume" : "Pause") {
+                        if isPaused { timerEngine.resume() } else { timerEngine.pause() }
+                    }
+                    .controlSize(.small)
+
+                    Button("+10m") {
+                        timerEngine.snooze(minutes: 10)
+                    }
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    Button("Stop") {
+                        timerEngine.stop()
+                    }
+                    .controlSize(.small)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .background(Color.accentColor.opacity(0.08))
+
+        case .expired(_, let title, _):
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("TIME'S UP", systemImage: "bell.badge.fill")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.red)
+                    Spacer()
+                }
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+                HStack(spacing: 8) {
+                    Button("Snooze 10m") { timerEngine.snooze(minutes: 10) }
+                        .controlSize(.small)
+                    Button("Snooze 30m") { timerEngine.snooze(minutes: 30) }
+                        .controlSize(.small)
+                    Spacer()
+                    Button("Pick Next") { onOpenFullPrompt() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            }
+            .padding(14)
+            .background(Color.red.opacity(0.08))
+        }
+    }
+
+    private var quickAddBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TextField("Add a task…", text: $newTaskTitle)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .onSubmit {
+                    addQuickTask()
+                }
+            if !newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button("Add") {
+                    addQuickTask()
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+
+    private var taskListScroll: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                if let error = taskStore.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .padding(10)
+                }
+
+                if taskStore.incompleteTasks.isEmpty {
+                    Text("No open tasks in your Markdown file.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 24)
+                } else {
+                    ForEach(taskStore.incompleteTasks) { task in
+                        popoverTaskRow(task)
+                    }
+                }
+
+                if !taskStore.completedTasks.isEmpty {
+                    DisclosureGroup(isExpanded: $showCompleted) {
+                        ForEach(taskStore.completedTasks) { task in
+                            popoverTaskRow(task)
+                        }
+                    } label: {
+                        Text("Completed (\(taskStore.completedTasks.count))")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 8)
+                    .padding(.horizontal, 6)
+                }
+            }
+            .padding(10)
+        }
+        .frame(minHeight: 160, maxHeight: 300)
+    }
+
+    private func popoverTaskRow(_ task: TaskItem) -> some View {
+        let isActive = (timerEngine.state.activeTaskID == task.id)
+        let isHovered = (hoveredTaskID == task.id)
+
+        return HStack(spacing: 10) {
+            Button {
+                onToggleTask(task)
+            } label: {
+                Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(task.isCompleted ? .green : (isActive ? Color.accentColor : .secondary))
+            }
+            .buttonStyle(.plain)
+            .help(task.isCompleted ? "Mark incomplete" : "Check off task")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.title)
+                    .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                    .strikethrough(task.isCompleted, color: .secondary)
+                    .foregroundStyle(task.isCompleted ? .secondary : .primary)
+                    .lineLimit(2)
+
+                if isActive {
+                    Text("Current focus")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if !task.isCompleted && !isActive && isHovered {
+                Button {
+                    onStartTask(task, settings.defaultPresetMinutes)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 10))
+                        .padding(5)
+                        .background(Circle().fill(Color.accentColor.opacity(0.16)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Start \(settings.defaultPresetMinutes)m timer for this task")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isActive ? Color.accentColor.opacity(0.1) : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
+        )
+        .onHover { hovering in
+            hoveredTaskID = hovering ? task.id : nil
+        }
+    }
+
+    private var footerBar: some View {
+        HStack(spacing: 10) {
+            Button(action: onOpenMarkdownFile) {
+                Label("Edit .md", systemImage: "doc.text")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Open \(settings.markdownFileURL.lastPathComponent)")
+
+            Spacer()
+
+            Button(action: onOpenFullPrompt) {
+                Label("Prompt", systemImage: "macwindow")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Open full-screen task prompt")
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Settings")
+
+            Button(action: onQuit) {
+                Image(systemName: "power")
+                    .font(.system(size: 13))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Quit Task Boss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func addQuickTask() {
+        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if taskStore.addTask(title: trimmed) != nil {
+            newTaskTitle = ""
+        }
+    }
+}
