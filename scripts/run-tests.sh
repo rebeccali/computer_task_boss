@@ -111,7 +111,7 @@ swiftc -parse-as-library \
     -Xlinker -install_name -Xlinker "@rpath/libXCTest.dylib" \
     "${BUILD_DIR}/XCTestShim.swift"
 
-# 3. Compile test runner executing every test case across all 5 suites
+# 3. Compile test runner executing every test case across all suites
 cat > "${BUILD_DIR}/main.swift" <<'EOF'
 import Foundation
 import XCTest
@@ -146,6 +146,12 @@ func runAllTests() throws {
         ("PersistentTaskStoreTests.testDefaultsIncludeGamingAndBrowsing", { PersistentTaskStoreTests().testDefaultsIncludeGamingAndBrowsing() }),
         ("PersistentTaskStoreTests.testRolling7DayWindowBoundaryClampingAndFormatting", { PersistentTaskStoreTests().testRolling7DayWindowBoundaryClampingAndFormatting() }),
         ("PersistentTaskStoreTests.testTimerEngineRecordsClampedActiveSegmentsOnly", { PersistentTaskStoreTests().testTimerEngineRecordsClampedActiveSegmentsOnly() }),
+        ("MarkdownTaskStoreTests.testRemoveAllTasksKeepsHeadingsAndNotes", { MarkdownTaskStoreTests().testRemoveAllTasksKeepsHeadingsAndNotes() }),
+        ("MarkdownTaskStoreTests.testStoreClearAllTasksPersists", { try MarkdownTaskStoreTests().testStoreClearAllTasksPersists() }),
+        ("TimerEngineTests.testShortenRunningAndPausedTimer", { TimerEngineTests().testShortenRunningAndPausedTimer() }),
+        ("DailyResetTests.testBoundariesAroundFourAM", { DailyResetTests().testBoundariesAroundFourAM() }),
+        ("DailyResetTests.testIsResetDue", { DailyResetTests().testIsResetDue() }),
+        ("ChimeAndSettingsTests.testDailyClearSettingsPersist", { ChimeAndSettingsTests().testDailyClearSettingsPersist() }),
     ]
 
     var passed = 0

@@ -10,6 +10,8 @@ struct TaskPromptView: View {
     let headerBadge: String
     let subtitle: String
     let onStartTask: (TaskItem, Int) -> Void
+    let onDeleteTask: (TaskItem) -> Void
+    let onClearTasks: () -> Void
     let onDismiss: () -> Void
 
     @State private var selectedTaskID: String?
@@ -17,6 +19,8 @@ struct TaskPromptView: View {
     @State private var customMinutesText: String = ""
     @State private var isUsingCustomDuration: Bool = false
     @State private var newTaskTitle: String = ""
+    @State private var hoveredTaskID: String?
+    @State private var isConfirmingClear = false
     @FocusState private var isQuickAddFocused: Bool
     @FocusState private var isCustomFieldFocused: Bool
 
@@ -160,8 +164,8 @@ struct TaskPromptView: View {
 
     private var quickAddSection: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus.circle.fill")
-                .font(.system(size: 17))
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color.accentColor)
 
             TextField("Add a new task and press Return…", text: $newTaskTitle)
@@ -210,6 +214,7 @@ struct TaskPromptView: View {
                     .padding(.vertical, 12)
                     .padding(.horizontal, 6)
                 } else {
+                    tasksHeader
                     ForEach(taskStore.incompleteTasks) { task in
                         taskRow(task)
                     }
@@ -232,7 +237,11 @@ struct TaskPromptView: View {
                 .padding(.horizontal, 4)
 
                 ForEach(persistentStore.persistentTasks) { pTask in
-                    persistentTaskRow(pTask)
+                    HStack(spacing: 6) {
+                        persistentTaskRow(pTask)
+                        // Keeps rows aligned with the remove button column above; built-ins can't be removed.
+                        Color.clear.frame(width: 26, height: 26)
+                    }
                 }
             }
             .padding(.horizontal, 24)
@@ -241,7 +250,72 @@ struct TaskPromptView: View {
         .frame(minHeight: 220, maxHeight: 340)
     }
 
+    private var tasksHeader: some View {
+        HStack(spacing: 10) {
+            Text("TASKS")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if isConfirmingClear {
+                Button("Clear all tasks?") {
+                    isConfirmingClear = false
+                    onClearTasks()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.red)
+                Button("Cancel") {
+                    isConfirmingClear = false
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            } else {
+                Button {
+                    isConfirmingClear = true
+                } label: {
+                    Label("Clear", systemImage: "xmark.bin")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Clear all tasks (also happens automatically at 4 AM). Gaming and Browsing stay.")
+            }
+        }
+        .padding(.bottom, 2)
+        .padding(.horizontal, 4)
+    }
+
     private func taskRow(_ task: TaskItem) -> some View {
+        let isHovered = (hoveredTaskID == task.id)
+        return HStack(spacing: 6) {
+            taskSelectButton(task)
+
+            Button {
+                onDeleteTask(task)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove this task from the list")
+            .opacity(isHovered ? 1 : 0)
+            .allowsHitTesting(isHovered)
+        }
+        .onHover { hovering in
+            if hovering {
+                hoveredTaskID = task.id
+            } else if hoveredTaskID == task.id {
+                hoveredTaskID = nil
+            }
+        }
+    }
+
+    private func taskSelectButton(_ task: TaskItem) -> some View {
         let isSelected = (task.id == selectedTaskID)
         return Button {
             selectedTaskID = task.id

@@ -187,4 +187,37 @@ final class MarkdownTaskStoreTests: XCTestCase {
         XCTAssertEqual(store.incompleteTasks.first?.title, "External task A")
         XCTAssertEqual(store.completedTasks.first?.title, "External task B")
     }
+
+    func testRemoveAllTasksKeepsHeadingsAndNotes() {
+        let md = "# Tasks\n\nKeep this note.\n\n- [ ] Open task\n- [x] Done task\n  - [ ] Nested task\n\n## Later\n- [ ] Another\n"
+        var doc = MarkdownTaskDocument(markdown: md)
+
+        XCTAssertEqual(doc.removeAllTasks(), 4)
+        XCTAssertTrue(doc.tasks.isEmpty)
+        XCTAssertEqual(doc.serialize(), "# Tasks\n\nKeep this note.\n\n## Later\n")
+
+        // Nothing left to remove: no-op.
+        XCTAssertEqual(doc.removeAllTasks(), 0)
+
+        // Adding after a clear still works.
+        XCTAssertEqual(doc.appendTask(title: "Fresh start")?.title, "Fresh start")
+        XCTAssertEqual(doc.tasks.count, 1)
+    }
+
+    @MainActor
+    func testStoreClearAllTasksPersists() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taskboss-clear-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("tasks.md")
+
+        let store = MarkdownTaskStore(fileURL: url, createIfMissing: true, startWatching: false)
+        XCTAssertGreaterThan(store.tasks.count, 0)
+
+        let removed = store.clearAllTasks()
+        XCTAssertEqual(removed, 3)
+        XCTAssertTrue(store.tasks.isEmpty)
+
+        let onDisk = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertEqual(onDisk, "# Tasks\n")
+    }
 }

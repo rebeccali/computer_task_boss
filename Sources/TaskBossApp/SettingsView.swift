@@ -59,6 +59,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                Toggle("Clear all tasks every day at 4 AM", isOn: $settings.autoClearTasksDaily)
             }
 
             Section("Timer & Gentle Chime") {

@@ -181,6 +181,36 @@ public final class TimerEngine: ObservableObject {
         }
     }
 
+    /// Removes `minutes` from an active (running or paused) timer. Remaining time never drops below
+    /// `minimumRemainingSeconds`, so shortening never ends the timer outright. No-op when idle or expired.
+    public func shorten(minutes: Int, minimumRemainingSeconds: TimeInterval = 60) {
+        let delta = TimeInterval(max(1, minutes) * 60)
+        let floor = max(1, minimumRemainingSeconds)
+        switch state {
+        case .idle, .expired:
+            return
+        case .running(let taskID, let taskTitle, let endDate, let total):
+            let now = nowProvider()
+            let currentRemaining = max(0, endDate.timeIntervalSince(now))
+            guard currentRemaining > floor else { return }
+            let newRemaining = max(floor, currentRemaining - delta)
+            let removed = currentRemaining - newRemaining
+            let newEnd = now.addingTimeInterval(newRemaining)
+            let newTotal = max(newRemaining, total - removed)
+            state = .running(taskID: taskID, taskTitle: taskTitle, endDate: newEnd, totalDuration: newTotal)
+            remainingSeconds = newRemaining
+            progress = newTotal > 0 ? min(1, max(0, 1 - (newRemaining / newTotal))) : 0
+        case .paused(let taskID, let taskTitle, let remaining, let total):
+            guard remaining > floor else { return }
+            let newRemaining = max(floor, remaining - delta)
+            let removed = remaining - newRemaining
+            let newTotal = max(newRemaining, total - removed)
+            state = .paused(taskID: taskID, taskTitle: taskTitle, remaining: newRemaining, totalDuration: newTotal)
+            remainingSeconds = newRemaining
+            progress = newTotal > 0 ? min(1, max(0, 1 - (newRemaining / newTotal))) : 0
+        }
+    }
+
     /// Starts a fresh snooze countdown of `minutes` (e.g., 10 or 30 minutes) for the current/expired task.
     public func snooze(minutes: Int) {
         guard let taskID = state.activeTaskID, let taskTitle = state.activeTaskTitle else { return }

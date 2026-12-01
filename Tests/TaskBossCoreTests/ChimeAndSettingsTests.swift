@@ -62,4 +62,23 @@ final class ChimeAndSettingsTests: XCTestCase {
         XCTAssertEqual(s2.defaultPresetMinutes, 45)
         XCTAssertEqual(s2.chimeVolume, 0.8, accuracy: 0.001)
     }
+
+    @MainActor
+    func testDailyClearSettingsPersist() {
+        let suiteName = "taskboss.settings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let s1 = AppSettings(defaults: defaults)
+        XCTAssertTrue(s1.autoClearTasksDaily)
+        XCTAssertNil(s1.lastTaskClearDate)
+
+        let stamp = Date(timeIntervalSince1970: 1_800_000_000)
+        s1.autoClearTasksDaily = false
+        s1.lastTaskClearDate = stamp
+
+        let s2 = AppSettings(defaults: defaults)
+        XCTAssertFalse(s2.autoClearTasksDaily)
+        XCTAssertEqual(s2.lastTaskClearDate, stamp)
+    }
 }

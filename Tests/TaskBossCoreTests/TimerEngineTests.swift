@@ -128,4 +128,41 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(truncated.contains("…"))
         XCTAssertTrue(truncated.contains("⏸ 10:00"))
     }
+
+    @MainActor
+    func testShortenRunningAndPausedTimer() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+        let task = TaskItem(lineIndex: 0, title: "Write report", isCompleted: false)
+
+        engine.start(task: task, durationMinutes: 25)
+        clock.advance(by: 300) // 20 min left
+        engine.tick()
+
+        engine.shorten(minutes: 10)
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 600, accuracy: 0.01)
+        clock.advance(by: 599)
+        engine.tick()
+        XCTAssertTrue(engine.state.isRunning)
+        clock.advance(by: 1)
+        engine.tick()
+        XCTAssertTrue(engine.state.isExpired)
+
+        // Paused: never drops below the 1 minute floor.
+        engine.start(task: task, durationMinutes: 5)
+        engine.pause()
+        engine.shorten(minutes: 10)
+        XCTAssertTrue(engine.state.isPaused)
+        XCTAssertEqual(engine.remainingSeconds, 60, accuracy: 0.01)
+
+        // Already at the floor: no-op.
+        engine.shorten(minutes: 10)
+        XCTAssertEqual(engine.remainingSeconds, 60, accuracy: 0.01)
+
+        // Idle: no-op.
+        engine.stop()
+        engine.shorten(minutes: 10)
+        XCTAssertEqual(engine.state, .idle)
+    }
 }

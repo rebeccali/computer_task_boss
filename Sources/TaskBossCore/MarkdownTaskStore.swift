@@ -151,6 +151,17 @@ public final class MarkdownTaskStore: ObservableObject {
         return true
     }
 
+    /// Removes every checkbox task from the file (completed and open). Returns how many were removed.
+    @discardableResult
+    public func clearAllTasks() -> Int {
+        load()
+        let removed = document.removeAllTasks()
+        if removed > 0 {
+            saveDocument()
+        }
+        return removed
+    }
+
     public func reconcileTask(id: String, fallbackTitle: String?) -> TaskItem? {
         document.findTask(id: id, fallbackTitle: fallbackTitle)
     }

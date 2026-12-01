@@ -194,6 +194,32 @@ public struct MarkdownTaskDocument: Equatable, Sendable {
         return true
     }
 
+    /// Removes every checkbox task line (completed or not), keeping headings, prose, and other lines.
+    /// Runs of blank lines left behind are collapsed to one, and trailing blank lines are dropped.
+    /// Returns the number of tasks removed.
+    @discardableResult
+    public mutating func removeAllTasks() -> Int {
+        var kept: [String] = []
+        var removed = 0
+        for (index, line) in lines.enumerated() {
+            if Self.parseTaskLine(line, lineIndex: index, section: nil) != nil {
+                removed += 1
+                continue
+            }
+            let isBlank = line.trimmingCharacters(in: .whitespaces).isEmpty
+            if isBlank, let previous = kept.last, previous.trimmingCharacters(in: .whitespaces).isEmpty {
+                continue
+            }
+            kept.append(line)
+        }
+        guard removed > 0 else { return 0 }
+        while let last = kept.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+            kept.removeLast()
+        }
+        lines = kept
+        return removed
+    }
+
     // MARK: - Line Parsing Helpers
 
     private static func extractLineIndex(from id: String) -> Int? {
