@@ -151,7 +151,7 @@ public enum WeeklyNoteParser {
         text = text.replacingOccurrences(of: "__", with: "")
         text = text.replacingOccurrences(of: "`", with: "")
         // Trailing " · " separators left behind by base-22 rows.
-        let collapsed = TaskItem.sanitizeTitle(text)
+        let collapsed = MarkdownTaskDocument.sanitizeTitle(text)
         var trimmed = collapsed
         while trimmed.hasSuffix("·") || trimmed.hasSuffix("-") {
             trimmed = String(trimmed.dropLast()).trimmingCharacters(in: .whitespaces)
@@ -184,7 +184,7 @@ public enum WeeklyNoteParser {
 public enum WeeklyTaskSuggester {
     /// Normalized form used to tell whether a weekly task is already in the Task Boss list.
     public static func matchKey(_ title: String) -> String {
-        TaskItem.sanitizeTitle(title).lowercased()
+        MarkdownTaskDocument.sanitizeTitle(title).lowercased()
     }
 
     /// Picks up to `count` tasks for the day. Order of preference:
