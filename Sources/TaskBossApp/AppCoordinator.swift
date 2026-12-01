@@ -187,6 +187,14 @@ final class AppCoordinator: NSObject {
                 self?.updateMenuBarAppearance()
             }
             .store(in: &cancellables)
+
+        settings.$showTaskNameInMenuBar
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.updateMenuBarAppearance()
+            }
+            .store(in: &cancellables)
     }
 
     private func setupWakeMonitoring() {
@@ -245,6 +253,11 @@ final class AppCoordinator: NSObject {
         }
     }
 
+    /// 0 gives a timer-only label; see AppSettings.showTaskNameInMenuBar.
+    private var menuBarTaskCharacters: Int {
+        settings.showTaskNameInMenuBar ? 26 : 0
+    }
+
     private func updateMenuBarAppearance() {
         guard let button = statusItem?.button else { return }
 
@@ -266,7 +279,8 @@ final class AppCoordinator: NSObject {
             let label = TimerFormatter.menuBarLabel(
                 taskTitle: taskTitle,
                 remainingSeconds: timerEngine.remainingSeconds,
-                isPaused: false
+                isPaused: false,
+                maxTaskCharacters: menuBarTaskCharacters
             )
             signature = "running|\(label)"
             icon = runningIcon
@@ -278,7 +292,8 @@ final class AppCoordinator: NSObject {
             let label = TimerFormatter.menuBarLabel(
                 taskTitle: taskTitle,
                 remainingSeconds: timerEngine.remainingSeconds,
-                isPaused: true
+                isPaused: true,
+                maxTaskCharacters: menuBarTaskCharacters
             )
             signature = "paused|\(label)"
             icon = pausedIcon
@@ -287,10 +302,10 @@ final class AppCoordinator: NSObject {
             tooltip = "Paused: \(taskTitle)"
 
         case .expired(_, let taskTitle, _):
-            signature = "expired|\(taskTitle)"
+            title = settings.showTaskNameInMenuBar ? " Time's Up!" : ""
+            signature = "expired|\(taskTitle)|\(title)"
             icon = expiredIcon
-            imagePosition = .imageLeading
-            title = " Time's Up!"
+            imagePosition = title.isEmpty ? .imageOnly : .imageLeading
             tooltip = "Time's up for: \(taskTitle)"
         }
 
