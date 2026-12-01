@@ -92,7 +92,41 @@ enum PreviewRenderer {
                 to: outputDirectory
             )
         }
+
+        render(name: "menu-bar-item", size: NSSize(width: 520, height: 150), view: AnyView(MenuBarItemPreview()), to: outputDirectory)
     }
+
+/// The running-timer menu bar item, with the task name (old default, now a setting) and without.
+private struct MenuBarItemPreview: View {
+    private let task = "checking cabin website"
+    private let remaining: TimeInterval = 168
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            row("Default (timer only)", TimerFormatter.menuBarLabel(taskTitle: task, remainingSeconds: remaining, maxTaskCharacters: 0))
+            row("“Show task name” on", TimerFormatter.menuBarLabel(taskTitle: task, remainingSeconds: remaining))
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func row(_ caption: String, _ label: String) -> some View {
+        HStack(spacing: 16) {
+            Text(caption)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: 150, alignment: .leading)
+            HStack(spacing: 4) {
+                Image(systemName: "timer")
+                Text(label).font(.system(size: 13, weight: .medium).monospacedDigit())
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(.white)
+        }
+    }
+}
 
     // swiftlint:disable:next function_parameter_count
     private static func prompt(

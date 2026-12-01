@@ -22,6 +22,7 @@ public final class AppSettings: ObservableObject {
         static let weeklyNotePathTemplate = "taskboss.weeklyNotePathTemplate"
         static let morningSuggestionCount = "taskboss.morningSuggestionCount"
         static let lastMorningPromptDate = "taskboss.lastMorningPromptDate"
+        static let showTaskNameInMenuBar = "taskboss.showTaskNameInMenuBar"
     }
 
     private let defaults: UserDefaults
@@ -105,6 +106,12 @@ public final class AppSettings: ObservableObject {
         didSet { defaults.set(lastMorningPromptDate, forKey: Keys.lastMorningPromptDate) }
     }
 
+    /// Show the running task's name next to the timer in the menu bar. Off by default: on a
+    /// notched MacBook a wide item pushes other menu bar icons (e.g. AeroSpace's) out of sight.
+    @Published public var showTaskNameInMenuBar: Bool {
+        didSet { defaults.set(showTaskNameInMenuBar, forKey: Keys.showTaskNameInMenuBar) }
+    }
+
     public var markdownFileURL: URL {
         URL(fileURLWithPath: (markdownFilePath as NSString).expandingTildeInPath)
     }
@@ -135,5 +142,6 @@ public final class AppSettings: ObservableObject {
         self.weeklyNotePathTemplate = defaults.string(forKey: Keys.weeklyNotePathTemplate) ?? WeeklyNoteLocator.defaultTemplate
         self.morningSuggestionCount = defaults.object(forKey: Keys.morningSuggestionCount) as? Int ?? 5
         self.lastMorningPromptDate = defaults.object(forKey: Keys.lastMorningPromptDate) as? Date
+        self.showTaskNameInMenuBar = defaults.object(forKey: Keys.showTaskNameInMenuBar) as? Bool ?? false
     }
 }

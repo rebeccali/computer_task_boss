@@ -63,6 +63,11 @@ public enum TimerFormatter {
         isPaused: Bool = false,
         maxTaskCharacters: Int = 26
     ) -> String {
+        let timeStr = format(seconds: remainingSeconds)
+        // maxTaskCharacters <= 0 means a compact, timer-only label.
+        guard maxTaskCharacters > 0 else {
+            return isPaused ? "⏸ \(timeStr)" : timeStr
+        }
         let trimmed = taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayTitle: String
         if trimmed.count > maxTaskCharacters {
@@ -70,7 +75,6 @@ public enum TimerFormatter {
         } else {
             displayTitle = trimmed
         }
-        let timeStr = format(seconds: remainingSeconds)
         return isPaused ? "\(displayTitle)  ⏸ \(timeStr)" : "\(displayTitle)  \(timeStr)"
     }
 }

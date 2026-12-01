@@ -104,6 +104,8 @@ struct SettingsView: View {
                     }
                 }
 
+                Toggle("Show task name next to the timer in the menu bar", isOn: $settings.showTaskNameInMenuBar)
+
                 Toggle("Play gentle chime when time is up", isOn: $settings.playChimeOnTimeUp)
                 Toggle("Silence chime in Do Not Disturb / Focus mode", isOn: $settings.respectDoNotDisturb)
                     .disabled(!settings.playChimeOnTimeUp)
