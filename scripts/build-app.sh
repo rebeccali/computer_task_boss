@@ -35,7 +35,7 @@ mkdir -p "${MACOS_DIR}" "${FRAMEWORKS_DIR}" "${RESOURCES_DIR}"
 swiftc -parse-as-library \
     -target arm64-apple-macosx14.0 \
     -O \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     -module-name TaskBossCore \
     -emit-module -emit-module-path "${STAGE_DIR}/TaskBossCore.swiftmodule" \
     -emit-library -o "${FRAMEWORKS_DIR}/libTaskBossCore.dylib" \
@@ -46,7 +46,7 @@ swiftc -parse-as-library \
 swiftc -parse-as-library \
     -target arm64-apple-macosx14.0 \
     -O \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     -I "${STAGE_DIR}" \
     -L "${FRAMEWORKS_DIR}" \
     -lTaskBossCore \
@@ -59,7 +59,7 @@ chmod +x "${MACOS_DIR}/${BINARY_NAME}"
 # Generate native .icns app icon
 swiftc \
     -target arm64-apple-macosx14.0 \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     "${ROOT_DIR}/scripts/generate-icon.swift" \
     -o "${STAGE_DIR}/generate-icon"
 "${STAGE_DIR}/generate-icon" "${RESOURCES_DIR}/AppIcon.icns"

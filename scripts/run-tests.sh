@@ -26,7 +26,7 @@ trap cleanup EXIT
 # 1. Build TaskBossCore module
 swiftc -parse-as-library \
     -target arm64-apple-macosx14.0 \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     -enable-testing \
     -module-name TaskBossCore \
     -emit-module -emit-module-path "${BUILD_DIR}/TaskBossCore.swiftmodule" \
@@ -104,7 +104,7 @@ EOF
 
 swiftc -parse-as-library \
     -target arm64-apple-macosx14.0 \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     -module-name XCTest \
     -emit-module -emit-module-path "${BUILD_DIR}/XCTest.swiftmodule" \
     -emit-library -o "${BUILD_DIR}/libXCTest.dylib" \
@@ -177,7 +177,7 @@ EOF
 
 swiftc \
     -target arm64-apple-macosx14.0 \
-    "${SWIFT_EXTRA_FLAGS[@]}" \
+    ${SWIFT_EXTRA_FLAGS[@]+"${SWIFT_EXTRA_FLAGS[@]}"} \
     -I "${BUILD_DIR}" \
     -L "${BUILD_DIR}" \
     -lTaskBossCore -lXCTest \
