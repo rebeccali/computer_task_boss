@@ -149,6 +149,7 @@ func runAllTests() throws {
         ("MarkdownTaskStoreTests.testRemoveAllTasksKeepsHeadingsAndNotes", { MarkdownTaskStoreTests().testRemoveAllTasksKeepsHeadingsAndNotes() }),
         ("MarkdownTaskStoreTests.testStoreClearAllTasksPersists", { try MarkdownTaskStoreTests().testStoreClearAllTasksPersists() }),
         ("TimerEngineTests.testShortenRunningAndPausedTimer", { TimerEngineTests().testShortenRunningAndPausedTimer() }),
+        ("TimerEngineTests.testSwitchTaskKeepsRemainingTime", { TimerEngineTests().testSwitchTaskKeepsRemainingTime() }),
         ("DailyResetTests.testBoundariesAroundFourAM", { DailyResetTests().testBoundariesAroundFourAM() }),
         ("DailyResetTests.testIsResetDue", { DailyResetTests().testIsResetDue() }),
         ("ChimeAndSettingsTests.testDailyClearSettingsPersist", { ChimeAndSettingsTests().testDailyClearSettingsPersist() }),

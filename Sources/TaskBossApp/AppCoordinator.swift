@@ -106,8 +106,12 @@ final class AppCoordinator: NSObject {
                     self?.clearAllTasks()
                 },
                 onStartTask: { [weak self] task, minutes in
-                    self?.popover.performClose(nil)
-                    self?.startTask(task, durationMinutes: minutes)
+                    guard let self else { return }
+                    self.popover.performClose(nil)
+                    // Keep the running/paused countdown and just switch tasks; start fresh only when there's none.
+                    if !self.timerEngine.switchTask(taskID: task.id, taskTitle: task.title) {
+                        self.startTask(task, durationMinutes: minutes)
+                    }
                 },
                 onOpenFullPrompt: { [weak self] in
                     self?.popover.performClose(nil)

@@ -181,6 +181,31 @@ public final class TimerEngine: ObservableObject {
         }
     }
 
+    /// Moves the current countdown to a different task, keeping the time left (and total) as-is.
+    /// A paused timer resumes. Time so far is credited to the previous task.
+    /// Returns false (and does nothing) when idle or expired, where there is no time to carry over.
+    @discardableResult
+    public func switchTask(taskID: String, taskTitle: String) -> Bool {
+        let now = nowProvider()
+        switch state {
+        case .idle, .expired:
+            return false
+        case .running(_, _, let endDate, let total):
+            flushActiveSegmentIfRunning()
+            activeSegmentStartDate = now
+            state = .running(taskID: taskID, taskTitle: taskTitle, endDate: endDate, totalDuration: total)
+            tick()
+            return true
+        case .paused(_, _, let remaining, let total):
+            let clamped = max(1, remaining)
+            activeSegmentStartDate = now
+            state = .running(taskID: taskID, taskTitle: taskTitle, endDate: now.addingTimeInterval(clamped), totalDuration: total)
+            remainingSeconds = clamped
+            startTickingIfNeeded()
+            return true
+        }
+    }
+
     /// Removes `minutes` from an active (running or paused) timer. Remaining time never drops below
     /// `minimumRemainingSeconds`, so shortening never ends the timer outright. No-op when idle or expired.
     public func shorten(minutes: Int, minimumRemainingSeconds: TimeInterval = 60) {

@@ -276,7 +276,7 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help("Start \(settings.defaultPresetMinutes)m timer for this task")
+                .help(playHelp(for: "this task"))
             }
 
             if isHovered {
@@ -350,7 +350,7 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help("Start \(settings.defaultPresetMinutes)m timer for \(pTask.title)")
+                .help(playHelp(for: pTask.title))
             }
         }
         .padding(.horizontal, 8)
@@ -439,6 +439,13 @@ struct MenuBarPopoverView: View {
             .disabled(taskStore.tasks.isEmpty)
             .help("Clear all tasks (also happens automatically at 4 AM)")
         }
+    }
+
+    private func playHelp(for name: String) -> String {
+        if timerEngine.state.isActiveOrPaused {
+            return "Switch the current timer to \(name), keeping the time left"
+        }
+        return "Start \(settings.defaultPresetMinutes)m timer for \(name)"
     }
 
     private func addQuickTask() {

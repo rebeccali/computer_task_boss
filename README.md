@@ -34,6 +34,7 @@ A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit
 - Pick **15 / 25 / 45 / 60 min** or type any custom length (up to 12 hours).
 - The menu bar shows the active task and a live countdown.
 - From the menu bar: **Pause/Resume**, **-10m** and **+10m** to adjust the time left, or **Stop**. (-10m never takes the timer below one minute.)
+- The play button on a task in the menu bar switches the current timer to that task and keeps the time left (a paused timer resumes). If no timer is going, it starts your default length.
 - **Time's up**: a full-screen overlay with **Mark Done & Pick Next**, **Snooze 10 min**, **Snooze 30 min** and **Switch Task**, plus a soft chime that stays silent while macOS **Do Not Disturb / Focus** is on.
 
 ### Settings
