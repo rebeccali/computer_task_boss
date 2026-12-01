@@ -9,6 +9,9 @@ on:
 jobs:
   build-and-test:
     runs-on: macos-15
+    permissions:
+      contents: write        # push PR screenshots to the pr-screenshots branch
+      pull-requests: write   # post the screenshot comment on the PR
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,16 +30,36 @@ jobs:
       - name: Launch check (app starts and stays up)
         run: ./scripts/launch-check.sh "dist/Task Boss.app" 8
 
-      # Renders the task prompt with sample data so UI changes can be reviewed as images.
-      - name: Render prompt screenshots
-        run: '"dist/Task Boss.app/Contents/MacOS/TaskBoss" --render-previews screenshots'
+      # Screenshot of the task prompt with sample tasks, for reviewing visual changes on PRs.
+      - name: Screenshot task prompt
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: ./scripts/screenshot-prompt.sh "dist/Task Boss.app" dist/screenshots/task-prompt.png
 
-      - name: Upload prompt screenshots
+      # Morning (weekly-note sidebar) and later-prompt variants drawn from sample data.
+      - name: Render prompt variants
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: '"dist/Task Boss.app/Contents/MacOS/TaskBoss" --render-previews dist/screenshots'
+
+      - name: Upload screenshots
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: prompt-screenshots
-          path: screenshots/*.png
-          if-no-files-found: warn
+          name: screenshots
+          path: dist/screenshots/
+          if-no-files-found: ignore
+
+      # Shows the screenshot on the PR itself. Skipped for PRs from forks (no write token).
+      - name: Post screenshot on PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/publish-pr-screenshot.sh dist/screenshots
 
   # Delivers new builds to the Mac that hosts a self-hosted runner (label: taskboss-deploy).
   # Requires a runner registered on that machine; skipped on PRs.
