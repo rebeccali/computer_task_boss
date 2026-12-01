@@ -10,6 +10,7 @@ struct SettingsView: View {
 
     let onTestChime: () -> Void
     let onTestPrompt: () -> Void
+    let onTestMorningPrompt: () -> Void
     let focusStatusProvider: () -> FocusModeStatus
 
     @State private var focusStatus: FocusModeStatus = .inactive
@@ -62,6 +63,40 @@ struct SettingsView: View {
                 Toggle("Clear all tasks every day at 4 AM", isOn: $settings.autoClearTasksDaily)
             }
 
+            Section("Weekly Note (Obsidian)") {
+                Toggle("Morning prompt suggests tasks from my weekly note", isOn: $settings.weeklyNoteEnabled)
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Weekly note path", text: $settings.weeklyNotePathTemplate)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                    Text("Tokens: {year}, {quarter}, {monday} (YYYY-MM-DD). Last week's note is used until this week's exists.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Text("This week: \(currentWeeklyNotePath)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                .disabled(!settings.weeklyNoteEnabled)
+                Stepper(
+                    "Tasks to add each morning: \(settings.morningSuggestionCount)",
+                    value: $settings.morningSuggestionCount,
+                    in: 0...15
+                )
+                .disabled(!settings.weeklyNoteEnabled)
+                HStack {
+                    Button("Preview Morning Prompt") {
+                        onTestMorningPrompt()
+                    }
+                    Button("Reset Path") {
+                        settings.weeklyNotePathTemplate = WeeklyNoteLocator.defaultTemplate
+                    }
+                    Spacer()
+                }
+                .disabled(!settings.weeklyNoteEnabled)
+            }
+
             Section("Timer & Gentle Chime") {
                 Picker("Default timer preset", selection: $settings.defaultPresetMinutes) {
                     ForEach(presetChoices, id: \.self) { mins in
@@ -98,11 +133,17 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 575)
+        .frame(width: 520, height: 640)
         .onAppear {
             focusStatus = focusStatusProvider()
             launchAtLogin.refreshStatus()
         }
+    }
+
+    private var currentWeeklyNotePath: String {
+        let path = WeeklyNoteLocator(template: settings.weeklyNotePathTemplate).path(forWeekOf: Date())
+        let exists = FileManager.default.fileExists(atPath: path)
+        return (path as NSString).abbreviatingWithTildeInPath + (exists ? "" : " (not found)")
     }
 
     @ViewBuilder

@@ -18,6 +18,10 @@ public final class AppSettings: ObservableObject {
         static let wakeCooldownSeconds = "taskboss.wakeCooldownSeconds"
         static let autoClearTasksDaily = "taskboss.autoClearTasksDaily"
         static let lastTaskClearDate = "taskboss.lastTaskClearDate"
+        static let weeklyNoteEnabled = "taskboss.weeklyNoteEnabled"
+        static let weeklyNotePathTemplate = "taskboss.weeklyNotePathTemplate"
+        static let morningSuggestionCount = "taskboss.morningSuggestionCount"
+        static let lastMorningPromptDate = "taskboss.lastMorningPromptDate"
     }
 
     private let defaults: UserDefaults
@@ -81,6 +85,26 @@ public final class AppSettings: ObservableObject {
         didSet { defaults.set(lastTaskClearDate, forKey: Keys.lastTaskClearDate) }
     }
 
+    /// Read the Obsidian weekly note: a morning prompt with suggestions, and a pick list in later prompts.
+    @Published public var weeklyNoteEnabled: Bool {
+        didSet { defaults.set(weeklyNoteEnabled, forKey: Keys.weeklyNoteEnabled) }
+    }
+
+    /// Path to the weekly note with `{year}`, `{quarter}` and `{monday}` tokens. See `WeeklyNoteLocator`.
+    @Published public var weeklyNotePathTemplate: String {
+        didSet { defaults.set(weeklyNotePathTemplate, forKey: Keys.weeklyNotePathTemplate) }
+    }
+
+    /// How many weekly-note tasks the morning prompt adds to the list.
+    @Published public var morningSuggestionCount: Int {
+        didSet { defaults.set(morningSuggestionCount, forKey: Keys.morningSuggestionCount) }
+    }
+
+    /// When the morning (first-of-the-day) prompt last appeared. `nil` until it has appeared once.
+    @Published public var lastMorningPromptDate: Date? {
+        didSet { defaults.set(lastMorningPromptDate, forKey: Keys.lastMorningPromptDate) }
+    }
+
     public var markdownFileURL: URL {
         URL(fileURLWithPath: (markdownFilePath as NSString).expandingTildeInPath)
     }
@@ -107,5 +131,9 @@ public final class AppSettings: ObservableObject {
         self.wakeCooldownSeconds = defaults.object(forKey: Keys.wakeCooldownSeconds) as? TimeInterval ?? 8.0
         self.autoClearTasksDaily = defaults.object(forKey: Keys.autoClearTasksDaily) as? Bool ?? true
         self.lastTaskClearDate = defaults.object(forKey: Keys.lastTaskClearDate) as? Date
+        self.weeklyNoteEnabled = defaults.object(forKey: Keys.weeklyNoteEnabled) as? Bool ?? true
+        self.weeklyNotePathTemplate = defaults.string(forKey: Keys.weeklyNotePathTemplate) ?? WeeklyNoteLocator.defaultTemplate
+        self.morningSuggestionCount = defaults.object(forKey: Keys.morningSuggestionCount) as? Int ?? 5
+        self.lastMorningPromptDate = defaults.object(forKey: Keys.lastMorningPromptDate) as? Date
     }
 }

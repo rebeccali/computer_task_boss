@@ -38,6 +38,18 @@ public struct DailyResetSchedule: Sendable {
         return lastReset < mostRecentBoundary(atOrBefore: now)
     }
 
+    /// True when the first prompt of the current day hasn't happened yet. Unlike `isResetDue`,
+    /// a `nil` (never shown) counts as due, so the morning prompt appears the first time too.
+    public func isFirstPromptOfDay(lastShown: Date?, now: Date) -> Bool {
+        guard let lastShown else { return true }
+        return lastShown < mostRecentBoundary(atOrBefore: now)
+    }
+
+    /// The calendar day a moment belongs to, with the day starting at `hour` (2 AM Tuesday → Monday).
+    public func logicalDay(of date: Date) -> Date {
+        calendar.startOfDay(for: mostRecentBoundary(atOrBefore: date))
+    }
+
     private func boundary(onDayOf date: Date) -> Date {
         calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)
             ?? calendar.startOfDay(for: date).addingTimeInterval(TimeInterval(hour * 3600))

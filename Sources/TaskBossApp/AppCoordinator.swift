@@ -16,6 +16,7 @@ final class AppCoordinator: NSObject {
     let chimePlayer: ChimePlayer
     let launchAtLogin: LaunchAtLoginManager
     let updateMonitor: UpdateMonitor
+    let weeklyNoteStore: WeeklyNoteStore
 
     private let overlayController = OverlayWindowController()
     private var statusItem: NSStatusItem?
@@ -45,6 +46,7 @@ final class AppCoordinator: NSObject {
         self.chimePlayer = ChimePlayer(focusDetector: focusDetector)
         self.launchAtLogin = LaunchAtLoginManager()
         self.updateMonitor = UpdateMonitor(current: AppBuildInfo(infoDictionary: Bundle.main.infoDictionary))
+        self.weeklyNoteStore = WeeklyNoteStore(template: settings.weeklyNotePathTemplate)
         super.init()
     }
 
@@ -476,9 +478,77 @@ final class AppCoordinator: NSObject {
 
     // MARK: - Full-Screen Overlays
 
-    func showTaskPrompt(badge: String, subtitle: String) {
+    // MARK: - Morning Weekly-Note Prompt
+
+    /// Re-reads the weekly note for the current 4 AM-based day.
+    private func reloadWeeklyNote() {
+        guard settings.weeklyNoteEnabled else { return }
+        weeklyNoteStore.template = settings.weeklyNotePathTemplate
+        weeklyNoteStore.load(for: dailyResetSchedule.logicalDay(of: Date()))
+    }
+
+    /// On the first prompt of the day, adds the suggested weekly-note tasks to the list.
+    /// Returns the number added, or nil when this isn't the morning prompt.
+    private func runMorningPromptIfDue() -> Int? {
+        let now = Date()
+        guard settings.weeklyNoteEnabled,
+              dailyResetSchedule.isFirstPromptOfDay(lastShown: settings.lastMorningPromptDate, now: now)
+        else { return nil }
+        settings.lastMorningPromptDate = now
+
+        taskStore.load()
+        let suggestions = WeeklyTaskSuggester.suggest(
+            from: weeklyNoteStore.tasks,
+            excluding: taskStore.tasks.map(\.title),
+            count: max(0, settings.morningSuggestionCount),
+            today: dailyResetSchedule.logicalDay(of: now)
+        )
+        var added = 0
+        for suggestion in suggestions where taskStore.addTask(title: suggestion.title) != nil {
+            added += 1
+        }
+        return added
+    }
+
+    private func openWeeklyNote() {
+        guard let url = weeklyNoteStore.noteURL else { return }
+        overlayController.close()
+        // Prefer Obsidian when the note is inside a vault; fall back to the default Markdown app.
+        if let obsidianURL = Self.obsidianURL(for: url), NSWorkspace.shared.urlForApplication(toOpen: obsidianURL) != nil {
+            NSWorkspace.shared.open(obsidianURL)
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private static func obsidianURL(for fileURL: URL) -> URL? {
+        var components = URLComponents()
+        components.scheme = "obsidian"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "path", value: fileURL.path)]
+        return components.url
+    }
+
+    /// - Parameter forceMorning: show the morning layout without adding tasks (Settings preview).
+    func showTaskPrompt(badge: String, subtitle: String, forceMorning: Bool = false) {
         if popover.isShown {
             popover.performClose(nil)
+        }
+        reloadWeeklyNote()
+        let morningAdded = forceMorning ? nil : runMorningPromptIfDue()
+        let isMorning = forceMorning || morningAdded != nil
+        let headerBadge = morningAdded != nil ? "Good Morning" : badge
+        let headerSubtitle: String
+        if let added = morningAdded {
+            if added > 0 {
+                headerSubtitle = "Added \(added) task\(added == 1 ? "" : "s") from your weekly note. Pull in more on the right."
+            } else if weeklyNoteStore.lastError != nil {
+                headerSubtitle = "Couldn't find this week's note. Check its path in Settings."
+            } else {
+                headerSubtitle = "Pick from this week's note on the right."
+            }
+        } else {
+            headerSubtitle = subtitle
         }
         overlayController.show(
             mode: .taskPrompt,
@@ -491,8 +561,10 @@ final class AppCoordinator: NSObject {
                         persistentStore: self.persistentStore,
                         timerEngine: self.timerEngine,
                         settings: self.settings,
-                        headerBadge: badge,
-                        subtitle: subtitle,
+                        weeklyNoteStore: self.weeklyNoteStore,
+                        isMorning: isMorning,
+                        headerBadge: headerBadge,
+                        subtitle: headerSubtitle,
                         onStartTask: { [weak self] task, minutes in
                             self?.startTask(task, durationMinutes: minutes)
                         },
@@ -504,6 +576,9 @@ final class AppCoordinator: NSObject {
                         },
                         onClearTasks: { [weak self] in
                             self?.clearAllTasks()
+                        },
+                        onOpenWeeklyNote: { [weak self] in
+                            self?.openWeeklyNote()
                         },
                         onDismiss: { [weak self] in
                             self?.overlayController.close()
@@ -597,13 +672,20 @@ final class AppCoordinator: NSObject {
                     subtitle: "Choose a task and set a timer to start your session."
                 )
             },
+            onTestMorningPrompt: { [weak self] in
+                self?.showTaskPrompt(
+                    badge: "Preview",
+                    subtitle: "This is the first-of-the-day prompt. Nothing was added to your list.",
+                    forceMorning: true
+                )
+            },
             focusStatusProvider: { [weak self] in
                 self?.focusDetector.focusStatus() ?? .inactive
             }
         )
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 575),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 640),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false

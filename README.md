@@ -25,6 +25,14 @@ A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit
   - The built-in Gaming and Browsing tasks and their hours are never cleared.
   - If a timer is running on a task that gets cleared or removed, the timer stops.
 
+### Morning picks from the Obsidian weekly note
+
+- The first prompt of each day (the day starts at 4 AM) is the **morning prompt**. It reads this week's Obsidian weekly note, adds about 5 suggested tasks to the list, and shows the note's other open tasks in a sidebar. Click one to pull it into the list.
+- Suggestions favor tasks that are overdue or due today (`📅 YYYY-MM-DD`), then the week's goals callout, then tasks due this week, then the rest, rotating across the note's sections.
+- Later prompts have a collapsed **From weekly note** section to pull more tasks from.
+- Unchecked tasks under `Dropped`, `Claude tasks` and `Summaries` are skipped. Task Boss only reads the note; it never writes to the vault.
+- The note path is set in Settings, default `~/code_stuff/notes_obsidian/ctvc/Journal/{year}-Q{quarter}/{monday}.md`. Until this week's note exists, last week's is used.
+
 ### Gaming & Browsing hours
 - **Gaming** and **Browsing** are always available in the prompt and the menu bar. They can't be checked off.
 - Time spent with a timer running on them is logged, and each shows its **total hours over the past 7 days**.

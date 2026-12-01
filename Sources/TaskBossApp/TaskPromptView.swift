@@ -6,14 +6,20 @@ struct TaskPromptView: View {
     @ObservedObject var persistentStore: PersistentTaskStore
     @ObservedObject var timerEngine: TimerEngine
     @ObservedObject var settings: AppSettings
+    @ObservedObject var weeklyNoteStore: WeeklyNoteStore
 
+    /// The first prompt of the day: weekly-note sidebar instead of the collapsed section.
+    let isMorning: Bool
     let headerBadge: String
     let subtitle: String
     let onStartTask: (TaskItem, Int) -> Void
     let onToggleTask: (TaskItem) -> Void
     let onDeleteTask: (TaskItem) -> Void
     let onClearTasks: () -> Void
+    let onOpenWeeklyNote: () -> Void
     let onDismiss: () -> Void
+    /// Opens the "From weekly note" section on appear (used for screenshots).
+    var weeklySectionStartsExpanded = false
 
     @State private var selectedTaskID: String?
     @State private var selectedPresetMinutes: Int = 25
@@ -29,6 +35,16 @@ struct TaskPromptView: View {
 
     private var allSelectableTasks: [TaskItem] {
         taskStore.incompleteTasks + persistentStore.taskItems
+    }
+
+    private var showsSidebar: Bool {
+        isMorning && settings.weeklyNoteEnabled
+    }
+
+    /// Weekly-note tasks not already in the list (open or done), so pulled tasks drop out.
+    private var availableWeeklyTasks: [WeeklyNoteTask] {
+        guard settings.weeklyNoteEnabled else { return [] }
+        return weeklyNoteStore.tasksNotIn(taskStore.tasks.map(\.title))
     }
 
     private var effectiveMinutes: Int? {
@@ -64,17 +80,31 @@ struct TaskPromptView: View {
                     onDismiss()
                 }
 
-            // Centered focus card
-            VStack(spacing: 0) {
-                headerSection
-                Divider().opacity(0.4)
-                quickAddSection
-                taskListSection
-                Divider().opacity(0.4)
-                timerAndActionFooter
+            // Centered focus card, with the weekly note alongside on the morning prompt
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    headerSection
+                    Divider().opacity(0.4)
+                    quickAddSection
+                    taskListSection
+                    Divider().opacity(0.4)
+                    timerAndActionFooter
+                }
+                .frame(width: 680)
+                .frame(maxHeight: showsSidebar ? .infinity : nil, alignment: .top)
+
+                if showsSidebar {
+                    Divider().opacity(0.4)
+                    WeeklyNoteSidebar(
+                        weeklyNoteStore: weeklyNoteStore,
+                        availableTasks: availableWeeklyTasks,
+                        onAdd: addWeeklyTask,
+                        onOpenNote: onOpenWeeklyNote
+                    )
+                }
             }
-            .frame(width: 680)
             .frame(maxHeight: 700)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(.regularMaterial)
@@ -132,7 +162,7 @@ struct TaskPromptView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text("What are you focusing on?")
+                Text(isMorning ? "Good morning! What's first?" : "What are you focusing on?")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
 
@@ -235,6 +265,15 @@ struct TaskPromptView: View {
                     }
                 }
 
+                if !isMorning && settings.weeklyNoteEnabled {
+                    WeeklyNoteCollapsedSection(
+                        weeklyNoteStore: weeklyNoteStore,
+                        availableTasks: availableWeeklyTasks,
+                        onAdd: addWeeklyTask,
+                        startsExpanded: weeklySectionStartsExpanded
+                    )
+                }
+
                 // Always-available persistent tasks (Gaming, Browsing) with 7-day rolling hours
                 HStack {
                     Text("ALWAYS AVAILABLE")
@@ -264,7 +303,8 @@ struct TaskPromptView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 8)
         }
-        .frame(minHeight: 220, maxHeight: 340)
+        // On the morning prompt the card is as tall as the sidebar, so the list takes the extra room.
+        .frame(minHeight: 220, maxHeight: showsSidebar ? .infinity : 340)
     }
 
     private var tasksHeader: some View {
@@ -611,6 +651,12 @@ struct TaskPromptView: View {
             selectedTaskID = created.id
             newTaskTitle = ""
             isQuickAddFocused = false
+        }
+    }
+
+    private func addWeeklyTask(_ weeklyTask: WeeklyNoteTask) {
+        if let created = taskStore.addTask(title: weeklyTask.title) {
+            selectedTaskID = created.id
         }
     }
 

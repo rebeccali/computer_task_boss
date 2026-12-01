@@ -27,6 +27,17 @@ jobs:
       - name: Launch check (app starts and stays up)
         run: ./scripts/launch-check.sh "dist/Task Boss.app" 8
 
+      # Renders the task prompt with sample data so UI changes can be reviewed as images.
+      - name: Render prompt screenshots
+        run: '"dist/Task Boss.app/Contents/MacOS/TaskBoss" --render-previews screenshots'
+
+      - name: Upload prompt screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-screenshots
+          path: screenshots/*.png
+          if-no-files-found: warn
+
   # Delivers new builds to the Mac that hosts a self-hosted runner (label: taskboss-deploy).
   # Requires a runner registered on that machine; skipped on PRs.
   deploy-local:
