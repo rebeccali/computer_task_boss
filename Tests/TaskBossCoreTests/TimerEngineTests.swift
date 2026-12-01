@@ -127,6 +127,15 @@ final class TimerEngineTests: XCTestCase {
         )
         XCTAssertTrue(truncated.contains("…"))
         XCTAssertTrue(truncated.contains("⏸ 10:00"))
+
+        XCTAssertEqual(
+            TimerFormatter.menuBarLabel(taskTitle: longTitle, remainingSeconds: 900, maxTaskCharacters: 0),
+            "15:00"
+        )
+        XCTAssertEqual(
+            TimerFormatter.menuBarLabel(taskTitle: longTitle, remainingSeconds: 600, isPaused: true, maxTaskCharacters: 0),
+            "⏸ 10:00"
+        )
     }
 
     @MainActor
