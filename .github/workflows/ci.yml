@@ -27,6 +27,21 @@ jobs:
       - name: Launch check (app starts and stays up)
         run: ./scripts/launch-check.sh "dist/Task Boss.app" 8
 
+      # Screenshot of the task prompt with sample tasks, for reviewing visual changes on PRs.
+      - name: Screenshot task prompt
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: ./scripts/screenshot-prompt.sh "dist/Task Boss.app" dist/screenshots/task-prompt.png
+
+      - name: Upload screenshots
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: dist/screenshots/
+          if-no-files-found: ignore
+
   # Delivers new builds to the Mac that hosts a self-hosted runner (label: taskboss-deploy).
   # Requires a runner registered on that machine; skipped on PRs.
   deploy-local:
