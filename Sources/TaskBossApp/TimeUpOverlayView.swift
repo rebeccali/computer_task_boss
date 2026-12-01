@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TimeUpOverlayView: View {
     let taskTitle: String
+    let isPersistentTask: Bool
+    let past7DaysSummary: String?
     let chimeMutedByDND: Bool
     let onMarkDone: () -> Void
     let onSnooze: (Int) -> Void
@@ -51,6 +53,16 @@ struct TimeUpOverlayView: View {
                         .lineLimit(3)
                         .padding(.horizontal, 12)
 
+                    if let past7DaysSummary {
+                        Text("\(past7DaysSummary) in the past 7 days")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                            .padding(.top, 2)
+                    }
+
                     if chimeMutedByDND {
                         Label("Chime silenced (Do Not Disturb active)", systemImage: "moon.fill")
                             .font(.system(size: 11, weight: .medium))
@@ -60,21 +72,39 @@ struct TimeUpOverlayView: View {
                 }
 
                 VStack(spacing: 12) {
-                    Button(action: onMarkDone) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text("Mark Done & Pick Next Task")
-                                .font(.system(size: 15, weight: .semibold))
+                    if isPersistentTask {
+                        Button(action: onSwitchTask) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                Text("Switch Task")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .fill(Color.accentColor)
+                            )
+                            .foregroundStyle(.white)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(Color.green)
-                        )
-                        .foregroundStyle(.white)
+                        .buttonStyle(.plain)
+                    } else {
+                        Button(action: onMarkDone) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                Text("Mark Done & Pick Next Task")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .fill(Color.green)
+                            )
+                            .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     HStack(spacing: 12) {
                         Button {
@@ -115,15 +145,17 @@ struct TimeUpOverlayView: View {
                     }
 
                     HStack(spacing: 16) {
-                        Button(action: onSwitchTask) {
-                            Label("Switch Task", systemImage: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(Capsule().fill(Color.primary.opacity(0.08)))
+                        if !isPersistentTask {
+                            Button(action: onSwitchTask) {
+                                Label("Switch Task", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
 
                         Button(action: onDismiss) {
                             Text("Dismiss")
@@ -148,6 +180,9 @@ struct TimeUpOverlayView: View {
                     .strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.4), radius: 40, y: 20)
+        }
+        .onExitCommand {
+            onDismiss()
         }
         .onAppear {
             pulse = true

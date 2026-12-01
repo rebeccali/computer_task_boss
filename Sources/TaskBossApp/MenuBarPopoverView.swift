@@ -3,6 +3,7 @@ import TaskBossCore
 
 struct MenuBarPopoverView: View {
     @ObservedObject var taskStore: MarkdownTaskStore
+    @ObservedObject var persistentStore: PersistentTaskStore
     @ObservedObject var timerEngine: TimerEngine
     @ObservedObject var settings: AppSettings
 
@@ -27,7 +28,7 @@ struct MenuBarPopoverView: View {
             footerBar
         }
         .frame(width: 350)
-        .frame(maxHeight: 520)
+        .frame(maxHeight: 540)
         .onAppear {
             taskStore.load()
         }
@@ -164,11 +165,32 @@ struct MenuBarPopoverView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 24)
+                        .padding(.vertical, 14)
                 } else {
                     ForEach(taskStore.incompleteTasks) { task in
                         popoverTaskRow(task)
                     }
+                }
+
+                // Always-available tracked activities (never completed)
+                Divider()
+                    .padding(.vertical, 6)
+
+                HStack {
+                    Text("TRACKED")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("PAST 7 DAYS")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 2)
+
+                ForEach(persistentStore.persistentTasks) { pTask in
+                    popoverPersistentRow(pTask)
                 }
 
                 if !taskStore.completedTasks.isEmpty {
@@ -187,7 +209,7 @@ struct MenuBarPopoverView: View {
             }
             .padding(10)
         }
-        .frame(minHeight: 160, maxHeight: 300)
+        .frame(minHeight: 190, maxHeight: 330)
     }
 
     private func isTaskActive(_ task: TaskItem) -> Bool {
@@ -254,6 +276,67 @@ struct MenuBarPopoverView: View {
         )
         .onHover { hovering in
             hoveredTaskID = hovering ? task.id : nil
+        }
+    }
+
+    private func popoverPersistentRow(_ pTask: PersistentTask) -> some View {
+        let isActive = (timerEngine.state.activeTaskID == pTask.id)
+        let isHovered = (hoveredTaskID == pTask.id)
+        let extra = timerEngine.currentUncommittedElapsedSeconds(for: pTask.id)
+        let hoursText = persistentStore.formattedPast7Days(for: pTask.id, extraActiveSeconds: extra)
+
+        return HStack(spacing: 10) {
+            Image(systemName: pTask.iconName)
+                .font(.system(size: 14))
+                .foregroundStyle(isActive ? Color.accentColor : .secondary)
+                .frame(width: 18)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(pTask.title)
+                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(.primary)
+
+                if isActive {
+                    Text("Tracking now")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            Text(hoursText)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(isActive ? Color.accentColor : .secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(isActive ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06))
+                )
+                .fixedSize()
+
+            if !isActive && isHovered {
+                Button {
+                    onStartTask(pTask.asTaskItem, settings.defaultPresetMinutes)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 10))
+                        .padding(5)
+                        .background(Circle().fill(Color.accentColor.opacity(0.16)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Start \(settings.defaultPresetMinutes)m timer for \(pTask.title)")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isActive ? Color.accentColor.opacity(0.1) : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
+        )
+        .onHover { hovering in
+            hoveredTaskID = hovering ? pTask.id : nil
         }
     }
 

@@ -3,6 +3,8 @@ import TaskBossCore
 
 struct TaskPromptView: View {
     @ObservedObject var taskStore: MarkdownTaskStore
+    @ObservedObject var persistentStore: PersistentTaskStore
+    @ObservedObject var timerEngine: TimerEngine
     @ObservedObject var settings: AppSettings
 
     let headerBadge: String
@@ -20,6 +22,10 @@ struct TaskPromptView: View {
 
     private let presets = [15, 25, 45, 60]
 
+    private var allSelectableTasks: [TaskItem] {
+        taskStore.incompleteTasks + persistentStore.taskItems
+    }
+
     private var effectiveMinutes: Int? {
         if isUsingCustomDuration {
             guard let value = Int(customMinutesText.trimmingCharacters(in: .whitespaces)), value > 0 else {
@@ -31,7 +37,7 @@ struct TaskPromptView: View {
     }
 
     private var selectedTask: TaskItem? {
-        if let id = selectedTaskID, let found = taskStore.incompleteTasks.first(where: { $0.id == id }) {
+        if let id = selectedTaskID, let found = allSelectableTasks.first(where: { $0.id == id }) {
             return found
         }
         return nil
@@ -63,7 +69,7 @@ struct TaskPromptView: View {
                 timerAndActionFooter
             }
             .frame(width: 680)
-            .frame(maxHeight: 680)
+            .frame(maxHeight: 700)
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(.regularMaterial)
@@ -186,33 +192,53 @@ struct TaskPromptView: View {
     }
 
     private var taskListSection: some View {
-        Group {
-            if taskStore.incompleteTasks.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 36))
-                        .foregroundStyle(.green.opacity(0.85))
-                    Text("All caught up!")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Add a new task above to start a focused session.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 190)
-                .padding()
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        ForEach(taskStore.incompleteTasks) { task in
-                            taskRow(task)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                if taskStore.incompleteTasks.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.green.opacity(0.85))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("All Markdown tasks caught up!")
+                                .font(.system(size: 14, weight: .semibold))
+                            Text("Add a task above or pick a tracked activity below.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 6)
+                } else {
+                    ForEach(taskStore.incompleteTasks) { task in
+                        taskRow(task)
+                    }
                 }
-                .frame(minHeight: 180, maxHeight: 310)
+
+                // Always-available persistent tasks (Gaming, Browsing) with 7-day rolling hours
+                HStack {
+                    Text("ALWAYS AVAILABLE")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("PAST 7 DAYS")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .tracking(0.6)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 2)
+                .padding(.horizontal, 4)
+
+                ForEach(persistentStore.persistentTasks) { pTask in
+                    persistentTaskRow(pTask)
+                }
             }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
         }
+        .frame(minHeight: 220, maxHeight: 340)
     }
 
     private func taskRow(_ task: TaskItem) -> some View {
@@ -252,6 +278,56 @@ struct TaskPromptView: View {
                         .background(Capsule().fill(Color.accentColor.opacity(0.14)))
                         .fixedSize()
                 }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.6) : Color.clear,
+                        lineWidth: 1.5
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func persistentTaskRow(_ pTask: PersistentTask) -> some View {
+        let isSelected = (pTask.id == selectedTaskID)
+        let extra = timerEngine.currentUncommittedElapsedSeconds(for: pTask.id)
+        let hoursText = persistentStore.formattedPast7Days(for: pTask.id, extraActiveSeconds: extra)
+
+        return Button {
+            selectedTaskID = pTask.id
+            isQuickAddFocused = false
+            isCustomFieldFocused = false
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: pTask.iconName)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 20)
+
+                Text(pTask.title)
+                    .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                Text(hoursText)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(isSelected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.06))
+                    )
+                    .fixedSize()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -381,28 +457,28 @@ struct TaskPromptView: View {
     }
 
     private func ensureValidSelection() {
-        let open = taskStore.incompleteTasks
-        guard !open.isEmpty else {
+        let all = allSelectableTasks
+        guard !all.isEmpty else {
             selectedTaskID = nil
             return
         }
-        if let id = selectedTaskID, open.contains(where: { $0.id == id }) {
+        if let id = selectedTaskID, all.contains(where: { $0.id == id }) {
             return
         }
-        selectedTaskID = open.first?.id
+        selectedTaskID = all.first?.id
     }
 
     private func moveSelection(delta: Int) {
-        let open = taskStore.incompleteTasks
-        guard !open.isEmpty else { return }
+        let all = allSelectableTasks
+        guard !all.isEmpty else { return }
         guard let currentID = selectedTaskID,
-              let idx = open.firstIndex(where: { $0.id == currentID })
+              let idx = all.firstIndex(where: { $0.id == currentID })
         else {
-            selectedTaskID = open.first?.id
+            selectedTaskID = all.first?.id
             return
         }
-        let nextIndex = max(0, min(open.count - 1, idx + delta))
-        selectedTaskID = open[nextIndex].id
+        let nextIndex = max(0, min(all.count - 1, idx + delta))
+        selectedTaskID = all[nextIndex].id
     }
 
     private func addQuickTask() {

@@ -4,11 +4,12 @@ import SwiftUI
 import TaskBossCore
 
 /// Coordinates the menu bar status item, popover, full-screen task/time-up overlays,
-/// wake triggers, Markdown task store, timer engine, and gentle chime playback.
+/// wake triggers, Markdown task store, persistent activity store, timer engine, and gentle chime playback.
 @MainActor
 final class AppCoordinator: NSObject {
     let settings: AppSettings
     let taskStore: MarkdownTaskStore
+    let persistentStore: PersistentTaskStore
     let timerEngine: TimerEngine
     let wakeMonitor: WakeEventMonitor
     let focusDetector: SystemFocusModeDetector
@@ -32,6 +33,7 @@ final class AppCoordinator: NSObject {
     override init() {
         self.settings = AppSettings()
         self.taskStore = MarkdownTaskStore(fileURL: settings.markdownFileURL)
+        self.persistentStore = PersistentTaskStore()
         self.timerEngine = TimerEngine()
         self.wakeMonitor = WakeEventMonitor(settings: settings)
         self.focusDetector = SystemFocusModeDetector()
@@ -59,7 +61,7 @@ final class AppCoordinator: NSObject {
         pendingWakePresentation = nil
         wakeMonitor.stop()
         chimePlayer.stop()
-        timerEngine.stop()
+        timerEngine.stop() // Flushes any active Gaming/Browsing segment to disk
         overlayController.close()
     }
 
@@ -83,6 +85,7 @@ final class AppCoordinator: NSObject {
         popover.contentViewController = NSHostingController(
             rootView: MenuBarPopoverView(
                 taskStore: taskStore,
+                persistentStore: persistentStore,
                 timerEngine: timerEngine,
                 settings: settings,
                 onToggleTask: { [weak self] task in
@@ -131,6 +134,10 @@ final class AppCoordinator: NSObject {
     }
 
     private func bindState() {
+        timerEngine.onActiveSegmentFinished = { [weak self] taskID, startedAt, endedAt in
+            self?.persistentStore.recordSession(taskID: taskID, startedAt: startedAt, endedAt: endedAt)
+        }
+
         timerEngine.onExpired = { [weak self] taskID, taskTitle in
             self?.handleTimerExpired(taskID: taskID, taskTitle: taskTitle)
         }
@@ -282,6 +289,7 @@ final class AppCoordinator: NSObject {
     }
 
     private func handleToggleTaskFromPopover(_ task: TaskItem) {
+        guard !task.isPersistent else { return }
         let wasActive = isTaskCurrentlyActive(task)
         let newCompleted = taskStore.toggleTask(task)
 
@@ -325,6 +333,8 @@ final class AppCoordinator: NSObject {
                 return AnyView(
                     TaskPromptView(
                         taskStore: self.taskStore,
+                        persistentStore: self.persistentStore,
+                        timerEngine: self.timerEngine,
                         settings: self.settings,
                         headerBadge: badge,
                         subtitle: subtitle,
@@ -347,6 +357,9 @@ final class AppCoordinator: NSObject {
         if popover.isShown {
             popover.performClose(nil)
         }
+        let isPersistent = persistentStore.isPersistentTaskID(taskID)
+        let summary: String? = isPersistent ? persistentStore.formattedPast7Days(for: taskID) : nil
+
         overlayController.show(
             mode: .timeUp,
             closeOnResignActive: false,
@@ -355,6 +368,8 @@ final class AppCoordinator: NSObject {
                 return AnyView(
                     TimeUpOverlayView(
                         taskTitle: taskTitle,
+                        isPersistentTask: isPersistent,
+                        past7DaysSummary: summary,
                         chimeMutedByDND: chimeMutedByDND,
                         onMarkDone: { [weak self] in
                             guard let self else { return }

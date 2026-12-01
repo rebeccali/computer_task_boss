@@ -9,6 +9,7 @@ public struct TaskItem: Identifiable, Equatable, Hashable, Sendable {
     public let indent: String
     public let bullet: String
     public let section: String?
+    public let isPersistent: Bool
 
     public init(
         id: String? = nil,
@@ -17,7 +18,8 @@ public struct TaskItem: Identifiable, Equatable, Hashable, Sendable {
         isCompleted: Bool,
         indent: String = "",
         bullet: String = "-",
-        section: String? = nil
+        section: String? = nil,
+        isPersistent: Bool = false
     ) {
         self.id = id ?? "line-\(lineIndex)"
         self.lineIndex = lineIndex
@@ -26,6 +28,7 @@ public struct TaskItem: Identifiable, Equatable, Hashable, Sendable {
         self.indent = indent
         self.bullet = bullet
         self.section = section
+        self.isPersistent = isPersistent
     }
 }
 

@@ -75,7 +75,7 @@ public enum TimerFormatter {
     }
 }
 
-/// Wall-clock-accurate countdown timer engine with pause, resume, extend, and snooze support.
+/// Wall-clock-accurate countdown timer engine with pause, resume, extend, snooze, and active segment tracking.
 @MainActor
 public final class TimerEngine: ObservableObject {
     @Published public private(set) var state: TimerState = .idle
@@ -83,10 +83,14 @@ public final class TimerEngine: ObservableObject {
     @Published public private(set) var progress: Double = 0
 
     public var onExpired: ((_ taskID: String, _ taskTitle: String) -> Void)?
+    /// Fires whenever an active running segment finishes (pause, stop, task switch, or expiration),
+    /// with `endedAt` clamped to `endDate` so long sleeps don't inflate tracked time.
+    public var onActiveSegmentFinished: ((_ taskID: String, _ startedAt: Date, _ endedAt: Date) -> Void)?
 
     private let nowProvider: @Sendable () -> Date
     private var tickTimer: Timer?
     private let autoScheduleTicks: Bool
+    private var activeSegmentStartDate: Date?
 
     public init(
         nowProvider: @escaping @Sendable () -> Date = { Date() },
@@ -100,13 +104,29 @@ public final class TimerEngine: ObservableObject {
         tickTimer?.invalidate()
     }
 
+    /// Live uncommitted elapsed seconds for `taskID` if it is currently running.
+    public func currentUncommittedElapsedSeconds(for taskID: String) -> TimeInterval {
+        guard case .running(let activeID, _, let endDate, _) = state,
+              activeID == taskID,
+              let segStart = activeSegmentStartDate
+        else {
+            return 0
+        }
+        let effectiveNow = min(nowProvider(), endDate)
+        return max(0, effectiveNow.timeIntervalSince(segStart))
+    }
+
     public func start(task: TaskItem, durationMinutes: Int) {
         start(taskID: task.id, taskTitle: task.title, durationSeconds: TimeInterval(max(1, durationMinutes) * 60))
     }
 
     public func start(taskID: String, taskTitle: String, durationSeconds: TimeInterval) {
+        flushActiveSegmentIfRunning()
+
+        let now = nowProvider()
         let clamped = max(1, durationSeconds)
-        let endDate = nowProvider().addingTimeInterval(clamped)
+        let endDate = now.addingTimeInterval(clamped)
+        activeSegmentStartDate = now
         state = .running(taskID: taskID, taskTitle: taskTitle, endDate: endDate, totalDuration: clamped)
         remainingSeconds = clamped
         progress = 0
@@ -115,6 +135,7 @@ public final class TimerEngine: ObservableObject {
 
     public func pause() {
         guard case .running(let taskID, let taskTitle, let endDate, let total) = state else { return }
+        flushActiveSegmentIfRunning()
         stopTicking()
         let remaining = max(0, endDate.timeIntervalSince(nowProvider()))
         state = .paused(taskID: taskID, taskTitle: taskTitle, remaining: remaining, totalDuration: total)
@@ -124,8 +145,10 @@ public final class TimerEngine: ObservableObject {
 
     public func resume() {
         guard case .paused(let taskID, let taskTitle, let remaining, let total) = state else { return }
+        let now = nowProvider()
         let clamped = max(1, remaining)
-        let endDate = nowProvider().addingTimeInterval(clamped)
+        let endDate = now.addingTimeInterval(clamped)
+        activeSegmentStartDate = now
         state = .running(taskID: taskID, taskTitle: taskTitle, endDate: endDate, totalDuration: total)
         remainingSeconds = clamped
         startTickingIfNeeded()
@@ -166,6 +189,7 @@ public final class TimerEngine: ObservableObject {
     }
 
     public func stop() {
+        flushActiveSegmentIfRunning()
         stopTicking()
         state = .idle
         remainingSeconds = 0
@@ -175,8 +199,10 @@ public final class TimerEngine: ObservableObject {
     /// Evaluates current wall clock against `endDate`. Safe to call directly in tests or on wake.
     public func tick() {
         guard case .running(let taskID, let taskTitle, let endDate, let total) = state else { return }
-        let remaining = endDate.timeIntervalSince(nowProvider())
+        let now = nowProvider()
+        let remaining = endDate.timeIntervalSince(now)
         if remaining <= 0 {
+            flushActiveSegmentIfRunning(clampedEnd: endDate)
             stopTicking()
             remainingSeconds = 0
             progress = 1
@@ -185,6 +211,20 @@ public final class TimerEngine: ObservableObject {
         } else {
             remainingSeconds = remaining
             progress = total > 0 ? min(1, max(0, 1 - (remaining / total))) : 0
+        }
+    }
+
+    private func flushActiveSegmentIfRunning(clampedEnd: Date? = nil) {
+        guard case .running(let taskID, _, let endDate, _) = state,
+              let startedAt = activeSegmentStartDate
+        else {
+            activeSegmentStartDate = nil
+            return
+        }
+        activeSegmentStartDate = nil
+        let targetEnd = clampedEnd ?? min(nowProvider(), endDate)
+        if targetEnd > startedAt {
+            onActiveSegmentFinished?(taskID, startedAt, targetEnd)
         }
     }
 

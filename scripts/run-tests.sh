@@ -143,6 +143,9 @@ func runAllTests() throws {
         ("ChimeAndSettingsTests.testSynthesizedChimeIsValidNonSilentWAV", { ChimeAndSettingsTests().testSynthesizedChimeIsValidNonSilentWAV() }),
         ("ChimeAndSettingsTests.testChimeRespectsDoNotDisturbSetting", { ChimeAndSettingsTests().testChimeRespectsDoNotDisturbSetting() }),
         ("ChimeAndSettingsTests.testSettingsPersistenceRoundTrip", { ChimeAndSettingsTests().testSettingsPersistenceRoundTrip() }),
+        ("PersistentTaskStoreTests.testDefaultsIncludeGamingAndBrowsing", { PersistentTaskStoreTests().testDefaultsIncludeGamingAndBrowsing() }),
+        ("PersistentTaskStoreTests.testRolling7DayWindowBoundaryClampingAndFormatting", { PersistentTaskStoreTests().testRolling7DayWindowBoundaryClampingAndFormatting() }),
+        ("PersistentTaskStoreTests.testTimerEngineRecordsClampedActiveSegmentsOnly", { PersistentTaskStoreTests().testTimerEngineRecordsClampedActiveSegmentsOnly() }),
     ]
 
     var passed = 0
