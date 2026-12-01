@@ -29,6 +29,16 @@ if ! pgrep -x TaskBoss >/dev/null 2>&1; then
     exit 0
 fi
 
+# Builds from before the in-app Restart prompt have no TaskBossBuildID and would
+# never notice a staged update, so replace and relaunch those directly (one time).
+INSTALLED_PLIST="/Applications/Task Boss.app/Contents/Info.plist"
+if [[ -f "${INSTALLED_PLIST}" ]] && ! /usr/libexec/PlistBuddy -c "Print :TaskBossBuildID" "${INSTALLED_PLIST}" >/dev/null 2>&1; then
+    echo "==> Installed Task Boss predates the update prompt; installing and relaunching once."
+    SKIP_LAUNCH_CHECK=1 "${ROOT_DIR}/scripts/install.sh"
+    open "/Applications/Task Boss.app"
+    exit 0
+fi
+
 echo "==> Staging update at ${STAGED_APP}..."
 mkdir -p "${STAGING_DIR}"
 # Copy beside the final path, then rename, so the app never sees a half-copied bundle.
