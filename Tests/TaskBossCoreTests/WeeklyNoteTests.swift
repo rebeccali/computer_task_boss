@@ -104,6 +104,28 @@ final class WeeklyNoteTests: XCTestCase {
         ])
     }
 
+    func testStripsObsidianCommentsFromTitles() {
+        let cal = makeCalendar()
+        let note = """
+        ## A
+        - [ ] Call the plumber %% id: 7f3a %%
+        - [ ] Book flights %%added by base-22%% 📅 2026-12-03
+        - [ ] Return the stylus %%unclosed comment
+        - [ ] Read chapter 4 %
+        - [ ] Hit 50% of the goal today
+        - [ ] %% only a comment %%
+        """
+        let tasks = WeeklyNoteParser.parse(note, calendar: cal)
+        XCTAssertEqual(tasks.map(\.title), [
+            "Call the plumber",
+            "Book flights",
+            "Return the stylus",
+            "Read chapter 4",
+            "Hit 50% of the goal today",
+        ])
+        XCTAssertEqual(tasks[1].dueDate, date(cal, 2026, 12, 3))
+    }
+
     func testSuggestReturnsFewerWhenNoteIsSmall() {
         let cal = makeCalendar()
         let tasks = WeeklyNoteParser.parse("## A\n- [ ] One\n- [ ] One\n- [x] Two\n", calendar: cal)
