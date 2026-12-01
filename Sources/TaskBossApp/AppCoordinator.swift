@@ -15,6 +15,7 @@ final class AppCoordinator: NSObject {
     let focusDetector: SystemFocusModeDetector
     let chimePlayer: ChimePlayer
     let launchAtLogin: LaunchAtLoginManager
+    let updateMonitor: UpdateMonitor
 
     private let overlayController = OverlayWindowController()
     private var statusItem: NSStatusItem?
@@ -25,6 +26,7 @@ final class AppCoordinator: NSObject {
     private let dailyResetSchedule = DailyResetSchedule(hour: 4)
     private var dailyClearTimer: Timer?
     private var dailyClearObservers: [NSObjectProtocol] = []
+    private var updateCheckTimer: Timer?
 
     // Cached menu bar icons and last rendered snapshot to avoid redundant 2Hz AppKit redraws
     private let idleIcon = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "Task Boss")
@@ -42,6 +44,7 @@ final class AppCoordinator: NSObject {
         self.focusDetector = SystemFocusModeDetector()
         self.chimePlayer = ChimePlayer(focusDetector: focusDetector)
         self.launchAtLogin = LaunchAtLoginManager()
+        self.updateMonitor = UpdateMonitor(current: AppBuildInfo(infoDictionary: Bundle.main.infoDictionary))
         super.init()
     }
 
@@ -51,6 +54,7 @@ final class AppCoordinator: NSObject {
         bindState()
         setupWakeMonitoring()
         setupDailyClear()
+        setupUpdateChecks()
 
         if settings.triggerOnAppLaunch {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
@@ -66,6 +70,8 @@ final class AppCoordinator: NSObject {
         wakeMonitor.stop()
         dailyClearTimer?.invalidate()
         dailyClearTimer = nil
+        updateCheckTimer?.invalidate()
+        updateCheckTimer = nil
         dailyClearObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         dailyClearObservers.removeAll()
         chimePlayer.stop()
@@ -96,6 +102,7 @@ final class AppCoordinator: NSObject {
                 persistentStore: persistentStore,
                 timerEngine: timerEngine,
                 settings: settings,
+                updateMonitor: updateMonitor,
                 onToggleTask: { [weak self] task in
                     self?.handleToggleTaskFromPopover(task)
                 },
@@ -129,6 +136,10 @@ final class AppCoordinator: NSObject {
                     self?.popover.performClose(nil)
                     self?.showSettingsWindow()
                 },
+                onRestartForUpdate: { [weak self] in
+                    self?.popover.performClose(nil)
+                    self?.restartIntoPendingUpdate()
+                },
                 onQuit: {
                     NSApp.terminate(nil)
                 }
@@ -146,6 +157,7 @@ final class AppCoordinator: NSObject {
                 overlayController.close()
             }
             taskStore.load()
+            updateMonitor.refresh()
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
@@ -351,6 +363,37 @@ final class AppCoordinator: NSObject {
     }
 
     // MARK: - Daily 4 AM Clear
+
+    // MARK: - Updates
+
+    /// CI stages new builds instead of relaunching the app; check for one every minute.
+    private func setupUpdateChecks() {
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateMonitor.refresh()
+            }
+        }
+        timer.tolerance = 15
+        RunLoop.main.add(timer, forMode: .common)
+        updateCheckTimer = timer
+    }
+
+    /// Hands off to a helper that waits for this process to exit, installs the staged build, and reopens it.
+    private func restartIntoPendingUpdate() {
+        updateMonitor.refresh()
+        guard updateMonitor.pendingUpdate != nil else { return }
+        let process = updateMonitor.makeInstallProcess(
+            waitForPID: ProcessInfo.processInfo.processIdentifier,
+            installedAppURL: Bundle.main.bundleURL
+        )
+        do {
+            try process.run()
+        } catch {
+            NSLog("Task Boss: could not start update install: \(error.localizedDescription)")
+            return
+        }
+        NSApp.terminate(nil)
+    }
 
     private func setupDailyClear() {
         let center = NSWorkspace.shared.notificationCenter

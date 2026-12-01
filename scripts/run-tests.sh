@@ -153,6 +153,10 @@ func runAllTests() throws {
         ("DailyResetTests.testBoundariesAroundFourAM", { DailyResetTests().testBoundariesAroundFourAM() }),
         ("DailyResetTests.testIsResetDue", { DailyResetTests().testIsResetDue() }),
         ("ChimeAndSettingsTests.testDailyClearSettingsPersist", { ChimeAndSettingsTests().testDailyClearSettingsPersist() }),
+        ("UpdateMonitorTests.testBuildInfoIdentityPrefersCommit", { UpdateMonitorTests().testBuildInfoIdentityPrefersCommit() }),
+        ("UpdateMonitorTests.testDetectsStagedUpdateOnlyWhenDifferent", { try UpdateMonitorTests().testDetectsStagedUpdateOnlyWhenDifferent() }),
+        ("UpdateMonitorTests.testInstallScriptSwapsStagedBuildIntoPlace", { try UpdateMonitorTests().testInstallScriptSwapsStagedBuildIntoPlace() }),
+        ("UpdateMonitorTests.testInstallScriptKeepsInstalledAppWhenStagedBuildMissing", { try UpdateMonitorTests().testInstallScriptKeepsInstalledAppWhenStagedBuildMissing() }),
     ]
 
     var passed = 0

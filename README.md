@@ -42,7 +42,7 @@ Open from the gear in the menu bar: which wake events show the prompt, wake cool
 
 ## Architecture
 
-- `Sources/TaskBossCore/`: tested logic with injectable clocks and storage (`MarkdownTaskDocument`, `MarkdownTaskStore`, `PersistentTaskStore`, `TimerEngine`, `DailyResetSchedule`, `WakeEventMonitor`, `FocusModeDetector`, `ChimePlayer`, `AppSettings`, `LaunchAtLoginManager`).
+- `Sources/TaskBossCore/`: tested logic with injectable clocks and storage (`MarkdownTaskDocument`, `MarkdownTaskStore`, `PersistentTaskStore`, `TimerEngine`, `DailyResetSchedule`, `WakeEventMonitor`, `FocusModeDetector`, `ChimePlayer`, `AppSettings`, `LaunchAtLoginManager`, `UpdateMonitor`).
 - `Sources/TaskBossApp/`: the AppKit + SwiftUI menu bar item, popover, full-screen overlays and settings window.
 - `Tests/TaskBossCoreTests/`: XCTest suite using fake clocks, isolated `UserDefaults` and temporary files.
 
@@ -58,8 +58,11 @@ make app
 # Create a distributable DMG + ZIP with SHA-256 checksums
 make package
 
-# Install to /Applications/Task Boss.app
+# Launch-check the build, then install to /Applications/Task Boss.app (quits the running app)
 make install
+
+# Launch-check the build and stage it for the in-app "Update ready" Restart button
+make stage
 
 # Run directly from dist/
 make run
@@ -70,5 +73,7 @@ To sign with your own Developer ID certificate:
 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" make package
 ```
 
-### CI and auto-deploy
-GitHub Actions (`.github/workflows/ci.yml`) builds and tests every push and pull request to `main` on macOS. When something is merged to `main`, a `deploy-local` job runs on a self-hosted runner (label `taskboss-deploy`) on the owner's Mac, runs `make install`, and relaunches the app, so merging to `main` updates the installed app.
+### CI and updates
+GitHub Actions (`.github/workflows/ci.yml`) builds, tests, and launch-checks every push and pull request to `main` on macOS. When something is merged to `main`, a `deploy-local` job on a self-hosted runner (label `taskboss-deploy`) on the owner's Mac builds the app, launch-checks it, and stages it in `~/Library/Application Support/TaskBoss/PendingUpdate/`. The running app notices within a minute and shows **Update ready** with a **Restart** button at the bottom of the menu bar dropdown; Restart quits, installs the new build into place, and reopens it. If Task Boss isn't running, the job installs it directly.
+
+The launch check (`scripts/launch-check.sh`) runs a copy of the build under a separate bundle ID for a few seconds, so it never disturbs the running app, and fails if the app crashes or exits.

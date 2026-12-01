@@ -6,6 +6,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject var persistentStore: PersistentTaskStore
     @ObservedObject var timerEngine: TimerEngine
     @ObservedObject var settings: AppSettings
+    @ObservedObject var updateMonitor: UpdateMonitor
 
     let onToggleTask: (TaskItem) -> Void
     let onDeleteTask: (TaskItem) -> Void
@@ -14,6 +15,7 @@ struct MenuBarPopoverView: View {
     let onOpenFullPrompt: () -> Void
     let onOpenMarkdownFile: () -> Void
     let onOpenSettings: () -> Void
+    let onRestartForUpdate: () -> Void
     let onQuit: () -> Void
 
     @State private var newTaskTitle = ""
@@ -29,6 +31,7 @@ struct MenuBarPopoverView: View {
             taskListScroll
             Divider()
             footerBar
+            updateBanner
         }
         .frame(width: 350)
         .frame(maxHeight: 540)
@@ -404,6 +407,39 @@ struct MenuBarPopoverView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// Small "Update ready" strip at the very bottom, shown when CI has staged a newer build.
+    @ViewBuilder
+    private var updateBanner: some View {
+        if let update = updateMonitor.pendingUpdate {
+            Divider()
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Update ready")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(timerEngine.state.isActiveOrPaused
+                         ? "Restarting will stop your current timer."
+                         : "Version \(update.displayLabel)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button("Restart") {
+                    onRestartForUpdate()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Quit, install the new build, and reopen Task Boss")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.08))
+        }
     }
 
     /// Two-step "Clear" button: the first click asks for confirmation, the second clears every Markdown task.

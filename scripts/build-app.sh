@@ -9,6 +9,7 @@ BINARY_NAME="TaskBoss"
 BUNDLE_ID="com.taskboss.app"
 VERSION="${VERSION:-1.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
+BUILD_ID="${BUILD_ID:-$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo dev)}"
 
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
@@ -90,6 +91,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
+    <key>TaskBossBuildID</key>
+    <string>${BUILD_ID}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
