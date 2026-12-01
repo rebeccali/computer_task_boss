@@ -113,10 +113,16 @@ public final class ChimePlayer {
     /// Plays the chime directly (used for Settings preview button).
     @discardableResult
     public func playPreview(volume: Double) -> Bool {
-        activeSound?.stop()
+        stop()
         guard let sound = NSSound(data: wavData) else { return false }
         sound.volume = Float(max(0.05, min(1.0, volume)))
         activeSound = sound
         return sound.play()
+    }
+
+    /// Immediately silences any currently playing chime.
+    public func stop() {
+        activeSound?.stop()
+        activeSound = nil
     }
 }

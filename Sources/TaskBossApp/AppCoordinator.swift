@@ -20,6 +20,14 @@ final class AppCoordinator: NSObject {
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
+    private var pendingWakePresentation: DispatchWorkItem?
+
+    // Cached menu bar icons and last rendered snapshot to avoid redundant 2Hz AppKit redraws
+    private let idleIcon = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "Task Boss")
+    private let runningIcon = NSImage(systemSymbolName: "timer", accessibilityDescription: "Active Timer")
+    private let pausedIcon = NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused Timer")
+    private let expiredIcon = NSImage(systemSymbolName: "bell.badge.fill", accessibilityDescription: "Time's Up")
+    private var lastMenuBarSignature: String = ""
 
     override init() {
         self.settings = AppSettings()
@@ -47,7 +55,10 @@ final class AppCoordinator: NSObject {
     }
 
     func shutdown() {
+        pendingWakePresentation?.cancel()
+        pendingWakePresentation = nil
         wakeMonitor.stop()
+        chimePlayer.stop()
         timerEngine.stop()
         overlayController.close()
     }
@@ -109,6 +120,10 @@ final class AppCoordinator: NSObject {
         if popover.isShown {
             popover.performClose(sender)
         } else {
+            if overlayController.isVisible {
+                chimePlayer.stop()
+                overlayController.close()
+            }
             taskStore.load()
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -138,79 +153,141 @@ final class AppCoordinator: NSObject {
     private func setupWakeMonitoring() {
         wakeMonitor.onTrigger = { [weak self] kind in
             guard let self else { return }
-            if self.timerEngine.state.isActiveOrPaused && !self.settings.promptWhenTimerRunning {
-                // Re-sync wall clock after sleep without interrupting active session
-                self.timerEngine.tick()
-                return
-            }
-            let badge: String
-            switch kind {
-            case .screenWake: badge = "Screen Awake"
-            case .systemWake: badge = "Welcome Back"
-            case .screenUnlock: badge = "Session Unlocked"
-            case .appLaunch: badge = "Task Boss"
-            }
-            self.showTaskPrompt(
-                badge: badge,
-                subtitle: "Choose a task and set a timer to start your session."
-            )
+            self.handleWakeTrigger(kind)
         }
         wakeMonitor.start()
+    }
+
+    private func handleWakeTrigger(_ kind: WakeTriggerKind) {
+        pendingWakePresentation?.cancel()
+
+        // Always sync wall-clock timer first so an expired timer shows Time's Up instead of being clobbered.
+        timerEngine.tick()
+
+        if timerEngine.state.isExpired || overlayController.activeMode == .timeUp {
+            return
+        }
+
+        if timerEngine.state.isActiveOrPaused && !settings.promptWhenTimerRunning {
+            return
+        }
+
+        let badge: String
+        switch kind {
+        case .screenWake: badge = "Screen Awake"
+        case .systemWake: badge = "Welcome Back"
+        case .screenUnlock: badge = "Session Unlocked"
+        case .appLaunch: badge = "Task Boss"
+        }
+
+        // Delay briefly after display/system wake so macOS finishes external monitor reconfiguration
+        let delay: TimeInterval = (kind == .screenWake || kind == .systemWake) ? 0.45 : 0.0
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.timerEngine.tick()
+                if self.timerEngine.state.isExpired || self.overlayController.activeMode == .timeUp {
+                    return
+                }
+                self.showTaskPrompt(
+                    badge: badge,
+                    subtitle: "Choose a task and set a timer to start your session."
+                )
+            }
+        }
+        pendingWakePresentation = work
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        } else {
+            work.perform()
+        }
     }
 
     private func updateMenuBarAppearance() {
         guard let button = statusItem?.button else { return }
 
+        let signature: String
+        let icon: NSImage?
+        let imagePosition: NSControl.ImagePosition
+        let title: String
+        let tooltip: String
+
         switch timerEngine.state {
         case .idle:
-            button.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "Task Boss")
-            button.imagePosition = .imageOnly
-            button.title = ""
-            button.toolTip = "Task Boss — Click to view tasks"
+            signature = "idle"
+            icon = idleIcon
+            imagePosition = .imageOnly
+            title = ""
+            tooltip = "Task Boss — Click to view tasks"
 
-        case .running(_, let title, _, _):
-            button.image = NSImage(systemSymbolName: "timer", accessibilityDescription: "Active Timer")
-            button.imagePosition = .imageLeading
+        case .running(_, let taskTitle, _, _):
             let label = TimerFormatter.menuBarLabel(
-                taskTitle: title,
+                taskTitle: taskTitle,
                 remainingSeconds: timerEngine.remainingSeconds,
                 isPaused: false
             )
-            button.title = " \(label)"
-            button.toolTip = "Focusing on: \(title)"
+            signature = "running|\(label)"
+            icon = runningIcon
+            imagePosition = .imageLeading
+            title = " \(label)"
+            tooltip = "Focusing on: \(taskTitle)"
 
-        case .paused(_, let title, _, _):
-            button.image = NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused Timer")
-            button.imagePosition = .imageLeading
+        case .paused(_, let taskTitle, _, _):
             let label = TimerFormatter.menuBarLabel(
-                taskTitle: title,
+                taskTitle: taskTitle,
                 remainingSeconds: timerEngine.remainingSeconds,
                 isPaused: true
             )
-            button.title = " \(label)"
-            button.toolTip = "Paused: \(title)"
+            signature = "paused|\(label)"
+            icon = pausedIcon
+            imagePosition = .imageLeading
+            title = " \(label)"
+            tooltip = "Paused: \(taskTitle)"
 
-        case .expired(_, let title, _):
-            button.image = NSImage(systemSymbolName: "bell.badge.fill", accessibilityDescription: "Time's Up")
-            button.imagePosition = .imageLeading
-            button.title = " Time's Up!"
-            button.toolTip = "Time's up for: \(title)"
+        case .expired(_, let taskTitle, _):
+            signature = "expired|\(taskTitle)"
+            icon = expiredIcon
+            imagePosition = .imageLeading
+            title = " Time's Up!"
+            tooltip = "Time's up for: \(taskTitle)"
         }
+
+        guard signature != lastMenuBarSignature else { return }
+        lastMenuBarSignature = signature
+
+        button.image = icon
+        button.imagePosition = imagePosition
+        button.title = title
+        button.toolTip = tooltip
     }
 
     // MARK: - Task & Timer Actions
 
     private func startTask(_ task: TaskItem, durationMinutes: Int) {
+        pendingWakePresentation?.cancel()
+        chimePlayer.stop()
         overlayController.close()
         timerEngine.start(task: task, durationMinutes: durationMinutes)
     }
 
+    private func isTaskCurrentlyActive(_ task: TaskItem) -> Bool {
+        guard let activeID = timerEngine.state.activeTaskID else { return false }
+        if task.id == activeID && task.title == timerEngine.state.activeTaskTitle {
+            return true
+        }
+        if let reconciled = taskStore.reconcileTask(id: activeID, fallbackTitle: timerEngine.state.activeTaskTitle) {
+            return reconciled.id == task.id
+        }
+        return false
+    }
+
     private func handleToggleTaskFromPopover(_ task: TaskItem) {
-        let wasActive = (timerEngine.state.activeTaskID == task.id)
+        let wasActive = isTaskCurrentlyActive(task)
         let newCompleted = taskStore.toggleTask(task)
 
         // When checking off the active task, stop the timer and prompt full-screen for the next task.
         if wasActive && newCompleted == true {
+            chimePlayer.stop()
             timerEngine.stop()
             popover.performClose(nil)
             showTaskPrompt(
@@ -221,6 +298,7 @@ final class AppCoordinator: NSObject {
     }
 
     private func handleTimerExpired(taskID: String, taskTitle: String) {
+        pendingWakePresentation?.cancel()
         let dndActive = focusDetector.isDoNotDisturbActive()
         let mutedByDND = settings.playChimeOnTimeUp && settings.respectDoNotDisturb && dndActive
 
@@ -236,56 +314,85 @@ final class AppCoordinator: NSObject {
     // MARK: - Full-Screen Overlays
 
     func showTaskPrompt(badge: String, subtitle: String) {
-        let view = TaskPromptView(
-            taskStore: taskStore,
-            settings: settings,
-            headerBadge: badge,
-            subtitle: subtitle,
-            onStartTask: { [weak self] task, minutes in
-                self?.startTask(task, durationMinutes: minutes)
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        overlayController.show(
+            mode: .taskPrompt,
+            closeOnResignActive: true,
+            content: { [weak self] in
+                guard let self else { return AnyView(EmptyView()) }
+                return AnyView(
+                    TaskPromptView(
+                        taskStore: self.taskStore,
+                        settings: self.settings,
+                        headerBadge: badge,
+                        subtitle: subtitle,
+                        onStartTask: { [weak self] task, minutes in
+                            self?.startTask(task, durationMinutes: minutes)
+                        },
+                        onDismiss: { [weak self] in
+                            self?.overlayController.close()
+                        }
+                    )
+                )
             },
             onDismiss: { [weak self] in
                 self?.overlayController.close()
             }
         )
-        overlayController.show(content: view) { [weak self] in
-            self?.overlayController.close()
-        }
     }
 
     private func showTimeUpOverlay(taskID: String, taskTitle: String, chimeMutedByDND: Bool) {
-        let view = TimeUpOverlayView(
-            taskTitle: taskTitle,
-            chimeMutedByDND: chimeMutedByDND,
-            onMarkDone: { [weak self] in
-                guard let self else { return }
-                self.taskStore.markCompleted(taskID: taskID)
-                self.timerEngine.stop()
-                self.showTaskPrompt(
-                    badge: "Task Completed",
-                    subtitle: "Finished \"\(taskTitle)\" — pick your next task and timer."
-                )
-            },
-            onSnooze: { [weak self] minutes in
-                guard let self else { return }
-                self.overlayController.close()
-                self.timerEngine.snooze(minutes: minutes)
-            },
-            onSwitchTask: { [weak self] in
-                guard let self else { return }
-                self.timerEngine.stop()
-                self.showTaskPrompt(
-                    badge: "Switch Task",
-                    subtitle: "Pick your next focus task and timer."
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        overlayController.show(
+            mode: .timeUp,
+            closeOnResignActive: false,
+            content: { [weak self] in
+                guard let self else { return AnyView(EmptyView()) }
+                return AnyView(
+                    TimeUpOverlayView(
+                        taskTitle: taskTitle,
+                        chimeMutedByDND: chimeMutedByDND,
+                        onMarkDone: { [weak self] in
+                            guard let self else { return }
+                            self.chimePlayer.stop()
+                            self.taskStore.markCompleted(taskID: taskID, fallbackTitle: taskTitle)
+                            self.timerEngine.stop()
+                            self.showTaskPrompt(
+                                badge: "Task Completed",
+                                subtitle: "Finished \"\(taskTitle)\" — pick your next task and timer."
+                            )
+                        },
+                        onSnooze: { [weak self] minutes in
+                            guard let self else { return }
+                            self.chimePlayer.stop()
+                            self.overlayController.close()
+                            self.timerEngine.snooze(minutes: minutes)
+                        },
+                        onSwitchTask: { [weak self] in
+                            guard let self else { return }
+                            self.chimePlayer.stop()
+                            self.timerEngine.stop()
+                            self.showTaskPrompt(
+                                badge: "Switch Task",
+                                subtitle: "Pick your next focus task and timer."
+                            )
+                        },
+                        onDismiss: { [weak self] in
+                            self?.chimePlayer.stop()
+                            self?.overlayController.close()
+                        }
+                    )
                 )
             },
             onDismiss: { [weak self] in
+                self?.chimePlayer.stop()
                 self?.overlayController.close()
             }
         )
-        overlayController.show(content: view) { [weak self] in
-            self?.overlayController.close()
-        }
     }
 
     // MARK: - Settings Window
@@ -311,13 +418,13 @@ final class AppCoordinator: NSObject {
                     subtitle: "Choose a task and set a timer to start your session."
                 )
             },
-            isDNDActive: { [weak self] in
-                self?.focusDetector.isDoNotDisturbActive() ?? false
+            focusStatusProvider: { [weak self] in
+                self?.focusDetector.focusStatus() ?? .inactive
             }
         )
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 575),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false

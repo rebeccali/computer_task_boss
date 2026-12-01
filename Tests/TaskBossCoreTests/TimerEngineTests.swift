@@ -55,7 +55,6 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(engine.state.isPaused)
         XCTAssertEqual(engine.remainingSeconds, 480, accuracy: 0.01)
 
-        // Wall clock advances while paused — remaining time must NOT decrease
         clock.advance(by: 1000)
         engine.tick()
         XCTAssertTrue(engine.state.isPaused)
@@ -66,6 +65,28 @@ final class TimerEngineTests: XCTestCase {
         clock.advance(by: 80)
         engine.tick()
         XCTAssertEqual(engine.remainingSeconds, 400, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testExtendRunningAndPausedTimerAddsMinutesWithoutResetting() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+
+        // Start 25m timer, advance 3m (22m left), then extend +10m -> must be 32m (1920s)
+        engine.start(taskID: "t2", taskTitle: "Design review", durationSeconds: 1500)
+        clock.advance(by: 180)
+        engine.tick()
+        XCTAssertEqual(engine.remainingSeconds, 1320, accuracy: 0.01)
+
+        engine.extend(minutes: 10)
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 1920, accuracy: 0.01)
+
+        // Pause and extend +10m -> must stay paused with 42m (2520s)
+        engine.pause()
+        engine.extend(minutes: 10)
+        XCTAssertTrue(engine.state.isPaused)
+        XCTAssertEqual(engine.remainingSeconds, 2520, accuracy: 0.01)
     }
 
     @MainActor

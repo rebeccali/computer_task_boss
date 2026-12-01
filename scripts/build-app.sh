@@ -16,14 +16,20 @@ CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 FRAMEWORKS_DIR="${CONTENTS_DIR}/Frameworks"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
-STAGE_DIR="${TMPDIR:-/tmp}/taskboss-release-stage"
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/taskboss-build.XXXXXX")"
+
+cleanup() {
+    rm -rf "${STAGE_DIR}"
+    cleanup_swift_vfs
+}
+trap cleanup EXIT
 
 echo "==> Building ${APP_NAME} (${VERSION}) in release configuration..."
 cd "${ROOT_DIR}"
 setup_swift_flags
 
-rm -rf "${STAGE_DIR}" "${APP_BUNDLE}"
-mkdir -p "${STAGE_DIR}" "${MACOS_DIR}" "${FRAMEWORKS_DIR}" "${RESOURCES_DIR}"
+rm -rf "${APP_BUNDLE}"
+mkdir -p "${MACOS_DIR}" "${FRAMEWORKS_DIR}" "${RESOURCES_DIR}"
 
 # Build TaskBossCore dynamic library
 swiftc -parse-as-library \

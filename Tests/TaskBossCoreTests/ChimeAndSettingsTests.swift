@@ -3,8 +3,8 @@ import XCTest
 @testable import TaskBossCore
 
 private struct StubFocusDetector: FocusModeDetecting {
-    let active: Bool
-    func isDoNotDisturbActive() -> Bool { active }
+    let status: FocusModeStatus
+    func focusStatus() -> FocusModeStatus { status }
 }
 
 final class ChimeAndSettingsTests: XCTestCase {
@@ -12,7 +12,6 @@ final class ChimeAndSettingsTests: XCTestCase {
         let wav = ChimeWaveGenerator.generateGentleChimeWAV()
         XCTAssertGreaterThan(wav.count, 44)
 
-        // Verify RIFF / WAVE header signatures
         let riff = String(data: wav.subdata(in: 0..<4), encoding: .ascii)
         let wave = String(data: wav.subdata(in: 8..<12), encoding: .ascii)
         let dataTag = String(data: wav.subdata(in: 36..<40), encoding: .ascii)
@@ -20,20 +19,23 @@ final class ChimeAndSettingsTests: XCTestCase {
         XCTAssertEqual(wave, "WAVE")
         XCTAssertEqual(dataTag, "data")
 
-        // Verify audio samples contain non-zero waveform data
         let sampleBytes = wav.subdata(in: 44..<min(wav.count, 4044))
         XCTAssertTrue(sampleBytes.contains { $0 != 0 })
     }
 
     @MainActor
     func testChimeRespectsDoNotDisturbSetting() {
-        let dndOnPlayer = ChimePlayer(focusDetector: StubFocusDetector(active: true))
+        let dndOnPlayer = ChimePlayer(focusDetector: StubFocusDetector(status: .active))
         XCTAssertFalse(dndOnPlayer.shouldPlayChime(playEnabled: true, respectDoNotDisturb: true))
         XCTAssertTrue(dndOnPlayer.shouldPlayChime(playEnabled: true, respectDoNotDisturb: false))
         XCTAssertFalse(dndOnPlayer.shouldPlayChime(playEnabled: false, respectDoNotDisturb: false))
 
-        let dndOffPlayer = ChimePlayer(focusDetector: StubFocusDetector(active: false))
+        let dndOffPlayer = ChimePlayer(focusDetector: StubFocusDetector(status: .inactive))
         XCTAssertTrue(dndOffPlayer.shouldPlayChime(playEnabled: true, respectDoNotDisturb: true))
+
+        // When TCC permission is missing, don't silently mute chimes
+        let permPlayer = ChimePlayer(focusDetector: StubFocusDetector(status: .permissionRequired))
+        XCTAssertTrue(permPlayer.shouldPlayChime(playEnabled: true, respectDoNotDisturb: true))
     }
 
     @MainActor

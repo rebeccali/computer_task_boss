@@ -16,9 +16,12 @@ fi
 echo "==> Running TaskBossCore test suite via swiftc..."
 setup_swift_flags
 
-BUILD_DIR="${TMPDIR:-/tmp}/taskboss-test-build"
-rm -rf "${BUILD_DIR}"
-mkdir -p "${BUILD_DIR}"
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/taskboss-test.XXXXXX")"
+cleanup() {
+    rm -rf "${BUILD_DIR}"
+    cleanup_swift_vfs
+}
+trap cleanup EXIT
 
 # 1. Build TaskBossCore module
 swiftc -parse-as-library \
@@ -35,6 +38,10 @@ swiftc -parse-as-library \
 cat > "${BUILD_DIR}/XCTestShim.swift" <<'EOF'
 import Foundation
 
+public struct XCTestUnwrapError: Error, CustomStringConvertible {
+    public let description: String
+}
+
 public final class TestFailureTracker: @unchecked Sendable {
     public static let shared = TestFailureTracker()
     public var failures: [String] = []
@@ -47,6 +54,14 @@ public final class TestFailureTracker: @unchecked Sendable {
 
 open class XCTestCase {
     public required init() {}
+}
+
+public func XCTUnwrap<T>(_ expr: @autoclosure () throws -> T?, _ message: String = "Expected non-nil value", file: StaticString = #file, line: UInt = #line) throws -> T {
+    guard let val = try expr() else {
+        TestFailureTracker.shared.record(message, file: file, line: line)
+        throw XCTestUnwrapError(description: message)
+    }
+    return val
 }
 
 public func XCTAssertTrue(_ expr: @autoclosure () -> Bool, _ message: String = "Expected true", file: StaticString = #file, line: UInt = #line) {
@@ -108,10 +123,15 @@ func runAllTests() throws {
         ("MarkdownTaskStoreTests.testToggleAndAppendPreservesNonTaskLines", { MarkdownTaskStoreTests().testToggleAndAppendPreservesNonTaskLines() }),
         ("MarkdownTaskStoreTests.testIgnoresEmptyOrMalformedCheckboxes", { MarkdownTaskStoreTests().testIgnoresEmptyOrMalformedCheckboxes() }),
         ("MarkdownTaskStoreTests.testRemoveTask", { MarkdownTaskStoreTests().testRemoveTask() }),
+        ("MarkdownTaskStoreTests.testPreservesCRLFLineEndings", { MarkdownTaskStoreTests().testPreservesCRLFLineEndings() }),
+        ("MarkdownTaskStoreTests.testSanitizesMultilineAndControlCharacterInjection", { MarkdownTaskStoreTests().testSanitizesMultilineAndControlCharacterInjection() }),
+        ("MarkdownTaskStoreTests.testReconcilesShiftedLineIndexWithoutMarkingWrongTask", { try MarkdownTaskStoreTests().testReconcilesShiftedLineIndexWithoutMarkingWrongTask() }),
+        ("MarkdownTaskStoreTests.testEnforcesMaxFileSizeGuard", { try MarkdownTaskStoreTests().testEnforcesMaxFileSizeGuard() }),
         ("MarkdownTaskStoreTests.testStoreCreatesStarterFileAndPersistsChanges", { try MarkdownTaskStoreTests().testStoreCreatesStarterFileAndPersistsChanges() }),
         ("MarkdownTaskStoreTests.testStoreReloadsExternalFileEdits", { try MarkdownTaskStoreTests().testStoreReloadsExternalFileEdits() }),
         ("TimerEngineTests.testStartTickAndExpire", { TimerEngineTests().testStartTickAndExpire() }),
         ("TimerEngineTests.testPauseAndResumePreservesRemainingTime", { TimerEngineTests().testPauseAndResumePreservesRemainingTime() }),
+        ("TimerEngineTests.testExtendRunningAndPausedTimerAddsMinutesWithoutResetting", { TimerEngineTests().testExtendRunningAndPausedTimerAddsMinutesWithoutResetting() }),
         ("TimerEngineTests.testSnooze10And30MinutesFromExpiredState", { TimerEngineTests().testSnooze10And30MinutesFromExpiredState() }),
         ("TimerEngineTests.testTimerFormatterFormattingAndTruncation", { TimerEngineTests().testTimerFormatterFormattingAndTruncation() }),
         ("WakeEventMonitorTests.testRespectsConfigurableTriggerFlags", { WakeEventMonitorTests().testRespectsConfigurableTriggerFlags() }),

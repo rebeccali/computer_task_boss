@@ -62,7 +62,7 @@ struct TaskPromptView: View {
                 Divider().opacity(0.4)
                 timerAndActionFooter
             }
-            .frame(width: 640)
+            .frame(width: 680)
             .frame(maxHeight: 680)
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -75,14 +75,36 @@ struct TaskPromptView: View {
             .shadow(color: .black.opacity(0.35), radius: 36, y: 18)
             .padding(32)
         }
+        .onExitCommand {
+            onDismiss()
+        }
+        .onKeyPress(.upArrow) {
+            guard !isQuickAddFocused && !isCustomFieldFocused else { return .ignored }
+            moveSelection(delta: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            guard !isQuickAddFocused && !isCustomFieldFocused else { return .ignored }
+            moveSelection(delta: 1)
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard !isQuickAddFocused && !isCustomFieldFocused else { return .ignored }
+            if canStart {
+                startIfReady()
+                return .handled
+            }
+            return .ignored
+        }
         .onAppear {
             selectedPresetMinutes = presets.contains(settings.defaultPresetMinutes)
                 ? settings.defaultPresetMinutes
                 : 25
             taskStore.load()
-            if selectedTaskID == nil {
-                selectedTaskID = taskStore.incompleteTasks.first?.id
-            }
+            ensureValidSelection()
+        }
+        .onChange(of: taskStore.tasks) { _, _ in
+            ensureValidSelection()
         }
     }
 
@@ -197,6 +219,8 @@ struct TaskPromptView: View {
         let isSelected = (task.id == selectedTaskID)
         return Button {
             selectedTaskID = task.id
+            isQuickAddFocused = false
+            isCustomFieldFocused = false
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
@@ -226,6 +250,7 @@ struct TaskPromptView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                        .fixedSize()
                 }
             }
             .padding(.horizontal, 14)
@@ -252,6 +277,7 @@ struct TaskPromptView: View {
                 Text("Timer:")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .fixedSize()
 
                 ForEach(presets, id: \.self) { minutes in
                     let active = !isUsingCustomDuration && selectedPresetMinutes == minutes
@@ -262,7 +288,8 @@ struct TaskPromptView: View {
                     } label: {
                         Text("\(minutes)m")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 14)
+                            .fixedSize()
+                            .padding(.horizontal, 13)
                             .padding(.vertical, 7)
                             .background(
                                 Capsule().fill(active ? Color.accentColor : Color.primary.opacity(0.08))
@@ -272,12 +299,12 @@ struct TaskPromptView: View {
                     .buttonStyle(.plain)
                 }
 
-                // Custom duration pill
-                HStack(spacing: 4) {
+                // Custom duration pill with ample right padding and non-wrapping "min" label
+                HStack(spacing: 5) {
                     TextField("Custom", text: $customMinutesText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .frame(width: 52)
+                        .frame(width: 58)
                         .multilineTextAlignment(.center)
                         .focused($isCustomFieldFocused)
                         .onChange(of: customMinutesText) { _, newValue in
@@ -292,10 +319,13 @@ struct TaskPromptView: View {
                         }
 
                     Text("min")
-                        .font(.system(size: 12))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 10)
+                .padding(.leading, 10)
+                .padding(.trailing, 14)
                 .padding(.vertical, 6)
                 .background(
                     Capsule().fill(isUsingCustomDuration ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.06))
@@ -306,12 +336,13 @@ struct TaskPromptView: View {
                         lineWidth: 1.2
                     )
                 )
+                .fixedSize(horizontal: true, vertical: false)
 
-                Spacer()
+                Spacer(minLength: 0)
             }
 
             HStack {
-                Text("Click outside or press Esc to dismiss")
+                Text("↑/↓ select • Return start • Esc or click outside to dismiss")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
 
@@ -331,6 +362,7 @@ struct TaskPromptView: View {
                                 .font(.system(size: 14, weight: .semibold))
                         }
                     }
+                    .fixedSize()
                     .padding(.horizontal, 22)
                     .padding(.vertical, 11)
                     .background(
@@ -348,12 +380,38 @@ struct TaskPromptView: View {
         .padding(.vertical, 20)
     }
 
+    private func ensureValidSelection() {
+        let open = taskStore.incompleteTasks
+        guard !open.isEmpty else {
+            selectedTaskID = nil
+            return
+        }
+        if let id = selectedTaskID, open.contains(where: { $0.id == id }) {
+            return
+        }
+        selectedTaskID = open.first?.id
+    }
+
+    private func moveSelection(delta: Int) {
+        let open = taskStore.incompleteTasks
+        guard !open.isEmpty else { return }
+        guard let currentID = selectedTaskID,
+              let idx = open.firstIndex(where: { $0.id == currentID })
+        else {
+            selectedTaskID = open.first?.id
+            return
+        }
+        let nextIndex = max(0, min(open.count - 1, idx + delta))
+        selectedTaskID = open[nextIndex].id
+    }
+
     private func addQuickTask() {
         let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if let created = taskStore.addTask(title: trimmed) {
             selectedTaskID = created.id
             newTaskTitle = ""
+            isQuickAddFocused = false
         }
     }
 

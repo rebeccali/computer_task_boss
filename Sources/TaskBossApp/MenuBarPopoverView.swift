@@ -83,9 +83,10 @@ struct MenuBarPopoverView: View {
                     .controlSize(.small)
 
                     Button("+10m") {
-                        timerEngine.snooze(minutes: 10)
+                        timerEngine.extend(minutes: 10)
                     }
                     .controlSize(.small)
+                    .help("Add 10 minutes to the current timer")
 
                     Spacer()
 
@@ -189,8 +190,19 @@ struct MenuBarPopoverView: View {
         .frame(minHeight: 160, maxHeight: 300)
     }
 
+    private func isTaskActive(_ task: TaskItem) -> Bool {
+        guard let activeID = timerEngine.state.activeTaskID else { return false }
+        if task.id == activeID && task.title == timerEngine.state.activeTaskTitle {
+            return true
+        }
+        if let reconciled = taskStore.reconcileTask(id: activeID, fallbackTitle: timerEngine.state.activeTaskTitle) {
+            return reconciled.id == task.id
+        }
+        return false
+    }
+
     private func popoverTaskRow(_ task: TaskItem) -> some View {
-        let isActive = (timerEngine.state.activeTaskID == task.id)
+        let isActive = isTaskActive(task)
         let isHovered = (hoveredTaskID == task.id)
 
         return HStack(spacing: 10) {

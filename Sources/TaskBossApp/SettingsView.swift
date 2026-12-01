@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import TaskBossCore
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -9,9 +10,9 @@ struct SettingsView: View {
 
     let onTestChime: () -> Void
     let onTestPrompt: () -> Void
-    let isDNDActive: () -> Bool
+    let focusStatusProvider: () -> FocusModeStatus
 
-    @State private var dndCurrentlyActive = false
+    @State private var focusStatus: FocusModeStatus = .inactive
 
     private let presetChoices = [15, 25, 45, 60]
 
@@ -25,12 +26,17 @@ struct SettingsView: View {
                 Toggle("Prompt even when a focus timer is already running", isOn: $settings.promptWhenTimerRunning)
 
                 HStack {
+                    Text("Wake debounce (\(Int(settings.wakeCooldownSeconds))s)")
+                    Slider(value: $settings.wakeCooldownSeconds, in: 2...30, step: 1)
+                }
+
+                HStack {
                     Button("Preview Full-Screen Prompt") {
                         onTestPrompt()
                     }
                     Spacer()
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
 
             Section("Task List (Markdown File)") {
@@ -75,13 +81,7 @@ struct SettingsView: View {
                     }
                 }
 
-                HStack(spacing: 6) {
-                    Image(systemName: dndCurrentlyActive ? "moon.fill" : "sun.max")
-                        .foregroundStyle(dndCurrentlyActive ? .purple : .secondary)
-                    Text(dndCurrentlyActive ? "Focus / Do Not Disturb is currently ON" : "Focus / Do Not Disturb is currently OFF")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
+                focusStatusBanner
             }
 
             Section("Startup") {
@@ -97,17 +97,62 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 520)
+        .frame(width: 520, height: 575)
         .onAppear {
-            dndCurrentlyActive = isDNDActive()
+            focusStatus = focusStatusProvider()
             launchAtLogin.refreshStatus()
+        }
+    }
+
+    @ViewBuilder
+    private var focusStatusBanner: some View {
+        switch focusStatus {
+        case .active:
+            HStack(spacing: 6) {
+                Image(systemName: "moon.fill")
+                    .foregroundStyle(.purple)
+                Text("Focus / Do Not Disturb is currently ON (chime will stay silent).")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        case .inactive:
+            HStack(spacing: 6) {
+                Image(systemName: "sun.max")
+                    .foregroundStyle(.secondary)
+                Text("Focus / Do Not Disturb is currently OFF.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        case .permissionRequired:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("macOS blocked reading Focus status. Grant Full Disk Access to detect Do Not Disturb reliably.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Button("Open Privacy Settings…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .controlSize(.small)
+            }
         }
     }
 
     private func chooseMarkdownFile() {
         let panel = NSOpenPanel()
         panel.title = "Choose Markdown Task File"
-        panel.allowedContentTypes = [.plainText]
+        var types: [UTType] = [.plainText]
+        if let mdType = UTType(filenameExtension: "md") {
+            types.insert(mdType, at: 0)
+        }
+        if let markdownType = UTType(filenameExtension: "markdown") {
+            types.append(markdownType)
+        }
+        panel.allowedContentTypes = types
         panel.allowsOtherFileTypes = true
         panel.canChooseFiles = true
         panel.canChooseDirectories = false

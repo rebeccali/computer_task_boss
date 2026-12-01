@@ -4,20 +4,29 @@ import Foundation
 /// Manages loading, saving, and live-watching a Markdown file containing checkbox tasks.
 @MainActor
 public final class MarkdownTaskStore: ObservableObject {
+    public nonisolated static let defaultMaxFileSizeBytes: UInt64 = 5 * 1024 * 1024 // 5 MB safety guard
+
     @Published public private(set) var tasks: [TaskItem] = []
     @Published public private(set) var lastError: String?
     @Published public private(set) var fileURL: URL
 
+    private let maxFileSizeBytes: UInt64
     private var document: MarkdownTaskDocument = MarkdownTaskDocument(markdown: "")
     private var directoryWatcher: DispatchSourceFileSystemObject?
     private var fileWatcher: DispatchSourceFileSystemObject?
-    private var watchedFileDescriptor: Int32 = -1
-    private var watchedDirectoryDescriptor: Int32 = -1
+    private var dirDebounceWorkItem: DispatchWorkItem?
     private var lastLoadedModDate: Date?
     private var lastLoadedSize: UInt64?
+    private var lastLoadedInode: UInt64?
 
-    public init(fileURL: URL, createIfMissing: Bool = true, startWatching: Bool = true) {
+    public init(
+        fileURL: URL,
+        createIfMissing: Bool = true,
+        startWatching: Bool = true,
+        maxFileSizeBytes: UInt64 = defaultMaxFileSizeBytes
+    ) {
         self.fileURL = fileURL
+        self.maxFileSizeBytes = maxFileSizeBytes
         if createIfMissing {
             ensureFileExists()
         }
@@ -28,6 +37,7 @@ public final class MarkdownTaskStore: ObservableObject {
     }
 
     deinit {
+        dirDebounceWorkItem?.cancel()
         fileWatcher?.cancel()
         directoryWatcher?.cancel()
     }
@@ -44,6 +54,9 @@ public final class MarkdownTaskStore: ObservableObject {
         guard newURL != fileURL else { return }
         stopFileWatchers()
         self.fileURL = newURL
+        lastLoadedInode = nil
+        lastLoadedModDate = nil
+        lastLoadedSize = nil
         if createIfMissing {
             ensureFileExists()
         }
@@ -69,11 +82,17 @@ public final class MarkdownTaskStore: ObservableObject {
 
     public func load() {
         do {
+            let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            if let fileSize = attrs[.size] as? UInt64, fileSize > maxFileSizeBytes {
+                lastError = "Task file exceeds \(maxFileSizeBytes / (1024 * 1024)) MB limit (\(fileSize) bytes)."
+                return
+            }
+
             let content = try String(contentsOf: fileURL, encoding: .utf8)
             document = MarkdownTaskDocument(markdown: content)
             tasks = document.tasks
             lastError = nil
-            updateFileMetadata()
+            updateFileMetadata(from: attrs)
         } catch {
             lastError = "Could not read task file: \(error.localizedDescription)"
         }
@@ -86,32 +105,54 @@ public final class MarkdownTaskStore: ObservableObject {
         return created
     }
 
-    /// Toggles a task's completion status. Returns the new completion status (`true` = completed).
+    /// Toggles a task's completion status, reconciling by title if line indices shifted.
+    /// Returns the new completion status (`true` = completed).
     @discardableResult
     public func toggleTask(_ task: TaskItem) -> Bool? {
-        guard let nextState = document.toggleCompleted(at: task.lineIndex) else { return nil }
+        guard let resolved = document.findTask(id: task.id, fallbackTitle: task.title),
+              let nextState = document.toggleCompleted(at: resolved.lineIndex)
+        else {
+            return nil
+        }
         saveDocument()
         return nextState
     }
 
     @discardableResult
     public func markCompleted(_ task: TaskItem) -> Bool {
-        guard document.setCompleted(true, at: task.lineIndex) else { return false }
+        guard let resolved = document.findTask(id: task.id, fallbackTitle: task.title),
+              document.setCompleted(true, at: resolved.lineIndex)
+        else {
+            return false
+        }
         saveDocument()
         return true
     }
 
+    /// Marks a task completed, safely reconciling against shifted line indices via `fallbackTitle`.
     @discardableResult
-    public func markCompleted(taskID: String) -> Bool {
-        guard let task = tasks.first(where: { $0.id == taskID }) else { return false }
-        return markCompleted(task)
+    public func markCompleted(taskID: String, fallbackTitle: String? = nil) -> Bool {
+        guard let resolved = document.findTask(id: taskID, fallbackTitle: fallbackTitle) else {
+            return false
+        }
+        guard document.setCompleted(true, at: resolved.lineIndex) else { return false }
+        saveDocument()
+        return true
     }
 
     @discardableResult
     public func deleteTask(_ task: TaskItem) -> Bool {
-        guard document.removeTask(at: task.lineIndex) else { return false }
+        guard let resolved = document.findTask(id: task.id, fallbackTitle: task.title),
+              document.removeTask(at: resolved.lineIndex)
+        else {
+            return false
+        }
         saveDocument()
         return true
+    }
+
+    public func reconcileTask(id: String, fallbackTitle: String?) -> TaskItem? {
+        document.findTask(id: id, fallbackTitle: fallbackTitle)
     }
 
     public func task(withID id: String) -> TaskItem? {
@@ -122,22 +163,26 @@ public final class MarkdownTaskStore: ObservableObject {
 
     private func saveDocument() {
         do {
+            let previousInode = lastLoadedInode
             let serialized = document.serialize()
             try serialized.write(to: fileURL, atomically: true, encoding: .utf8)
             tasks = document.tasks
             lastError = nil
             updateFileMetadata()
-            // Re-attach file watcher in case atomic write replaced the inode
-            restartFileOnlyWatcher()
+            if lastLoadedInode != previousInode {
+                restartFileOnlyWatcher()
+            }
         } catch {
             lastError = "Could not save task file: \(error.localizedDescription)"
         }
     }
 
-    private func updateFileMetadata() {
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path) {
+    private func updateFileMetadata(from existingAttrs: [FileAttributeKey: Any]? = nil) {
+        let attrs = existingAttrs ?? (try? FileManager.default.attributesOfItem(atPath: fileURL.path))
+        if let attrs {
             lastLoadedModDate = attrs[.modificationDate] as? Date
             lastLoadedSize = attrs[.size] as? UInt64
+            lastLoadedInode = attrs[.systemFileNumber] as? UInt64
         }
     }
 
@@ -147,9 +192,28 @@ public final class MarkdownTaskStore: ObservableObject {
         }
         let modDate = attrs[.modificationDate] as? Date
         let size = attrs[.size] as? UInt64
-        if modDate != lastLoadedModDate || size != lastLoadedSize {
+        let inode = attrs[.systemFileNumber] as? UInt64
+
+        let inodeChanged = (inode != lastLoadedInode)
+        let contentChanged = (modDate != lastLoadedModDate || size != lastLoadedSize || inodeChanged)
+
+        if contentChanged {
             load()
         }
+        if inodeChanged {
+            restartFileOnlyWatcher()
+        }
+    }
+
+    private func scheduleDebouncedDirectoryCheck() {
+        dirDebounceWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.reloadIfChangedExternally()
+            }
+        }
+        dirDebounceWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
     }
 
     private func startFileWatchers() {
@@ -158,7 +222,6 @@ public final class MarkdownTaskStore: ObservableObject {
         let dirPath = fileURL.deletingLastPathComponent().path
         let dirFD = open(dirPath, O_EVTONLY)
         guard dirFD >= 0 else { return }
-        watchedDirectoryDescriptor = dirFD
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: dirFD,
@@ -167,8 +230,7 @@ public final class MarkdownTaskStore: ObservableObject {
         )
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
-                self?.reloadIfChangedExternally()
-                self?.restartFileOnlyWatcher()
+                self?.scheduleDebouncedDirectoryCheck()
             }
         }
         source.setCancelHandler {
@@ -181,11 +243,9 @@ public final class MarkdownTaskStore: ObservableObject {
     private func restartFileOnlyWatcher() {
         fileWatcher?.cancel()
         fileWatcher = nil
-        watchedFileDescriptor = -1
 
         let fd = open(fileURL.path, O_EVTONLY)
         guard fd >= 0 else { return }
-        watchedFileDescriptor = fd
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
@@ -205,11 +265,11 @@ public final class MarkdownTaskStore: ObservableObject {
     }
 
     private func stopFileWatchers() {
+        dirDebounceWorkItem?.cancel()
+        dirDebounceWorkItem = nil
         fileWatcher?.cancel()
         fileWatcher = nil
         directoryWatcher?.cancel()
         directoryWatcher = nil
-        watchedFileDescriptor = -1
-        watchedDirectoryDescriptor = -1
     }
 }

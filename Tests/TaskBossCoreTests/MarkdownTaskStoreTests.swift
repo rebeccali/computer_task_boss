@@ -76,6 +76,70 @@ final class MarkdownTaskStoreTests: XCTestCase {
         XCTAssertFalse(doc.removeTask(at: 99))
     }
 
+    func testPreservesCRLFLineEndings() {
+        let md = "# Tasks\r\n\r\n- [ ] Alpha\r\n- [ ] Beta\r\n"
+        var doc = MarkdownTaskDocument(markdown: md)
+        XCTAssertEqual(doc.lineEnding, "\r\n")
+
+        _ = doc.toggleCompleted(at: 2)
+        _ = doc.appendTask(title: "Gamma")
+
+        let serialized = doc.serialize()
+        XCTAssertEqual(serialized, "# Tasks\r\n\r\n- [x] Alpha\r\n- [ ] Beta\r\n- [ ] Gamma\r\n")
+    }
+
+    func testSanitizesMultilineAndControlCharacterInjection() {
+        var doc = MarkdownTaskDocument(markdown: "# Tasks\n- [ ] Existing\n")
+        let added = doc.appendTask(title: "Ship release\n- [ ] Injected\t\u{0007}task")
+        XCTAssertEqual(added?.title, "Ship release - [ ] Injected task")
+        XCTAssertEqual(doc.tasks.count, 2)
+    }
+
+    @MainActor
+    func testReconcilesShiftedLineIndexWithoutMarkingWrongTask() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taskboss-shift-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let mdURL = tempDir.appendingPathComponent("tasks.md")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try "# Tasks\n- [ ] Write report\n- [ ] Send email\n".write(to: mdURL, atomically: true, encoding: .utf8)
+
+        let store = MarkdownTaskStore(fileURL: mdURL, createIfMissing: false, startWatching: false)
+        let activeTask = try XCTUnwrap(store.incompleteTasks.first)
+        XCTAssertEqual(activeTask.id, "line-1")
+        XCTAssertEqual(activeTask.title, "Write report")
+
+        // External editor inserts two new tasks above "Write report", shifting it from line 1 -> line 3
+        try "# Tasks\n- [ ] Urgent new task\n- [ ] Another new task\n- [ ] Write report\n- [ ] Send email\n"
+            .write(to: mdURL, atomically: true, encoding: .utf8)
+        store.load()
+
+        // Completing using the stale ID ("line-1") + fallbackTitle ("Write report") MUST mark "Write report", NOT "Urgent new task"
+        XCTAssertTrue(store.markCompleted(taskID: activeTask.id, fallbackTitle: activeTask.title))
+
+        let urgent = store.tasks.first { $0.title == "Urgent new task" }
+        let report = store.tasks.first { $0.title == "Write report" }
+        XCTAssertEqual(urgent?.isCompleted, false)
+        XCTAssertEqual(report?.isCompleted, true)
+    }
+
+    @MainActor
+    func testEnforcesMaxFileSizeGuard() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taskboss-size-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let mdURL = tempDir.appendingPathComponent("huge.md")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let payload = String(repeating: "- [ ] Task line\n", count: 100)
+        try payload.write(to: mdURL, atomically: true, encoding: .utf8)
+
+        let store = MarkdownTaskStore(fileURL: mdURL, createIfMissing: false, startWatching: false, maxFileSizeBytes: 128)
+        XCTAssertTrue(store.tasks.isEmpty)
+        XCTAssertNotNil(store.lastError)
+    }
+
     @MainActor
     func testStoreCreatesStarterFileAndPersistsChanges() throws {
         let tempDir = FileManager.default.temporaryDirectory
@@ -99,7 +163,6 @@ final class MarkdownTaskStoreTests: XCTestCase {
             XCTAssertEqual(store.incompleteTasks.count, 3)
         }
 
-        // Reload in a fresh store to verify disk persistence
         let reloaded = MarkdownTaskStore(fileURL: mdURL, createIfMissing: false, startWatching: false)
         XCTAssertEqual(reloaded.tasks.count, 4)
         XCTAssertEqual(reloaded.completedTasks.count, 1)

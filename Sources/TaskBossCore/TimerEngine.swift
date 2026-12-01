@@ -75,7 +75,7 @@ public enum TimerFormatter {
     }
 }
 
-/// Wall-clock-accurate countdown timer engine with pause, resume, and snooze support.
+/// Wall-clock-accurate countdown timer engine with pause, resume, extend, and snooze support.
 @MainActor
 public final class TimerEngine: ObservableObject {
     @Published public private(set) var state: TimerState = .idle
@@ -131,7 +131,34 @@ public final class TimerEngine: ObservableObject {
         startTickingIfNeeded()
     }
 
-    /// Snoozes the current or expired task by `minutes` (e.g., 10 or 30 minutes).
+    /// Adds `minutes` to an active (running or paused) timer without losing existing remaining time.
+    /// If the timer is expired, behaves like `snooze(minutes:)`.
+    public func extend(minutes: Int) {
+        let delta = TimeInterval(max(1, minutes) * 60)
+        switch state {
+        case .idle:
+            return
+        case .running(let taskID, let taskTitle, let endDate, let total):
+            let now = nowProvider()
+            let baseEnd = max(endDate, now)
+            let newEnd = baseEnd.addingTimeInterval(delta)
+            let newTotal = total + delta
+            let remaining = max(0, newEnd.timeIntervalSince(now))
+            state = .running(taskID: taskID, taskTitle: taskTitle, endDate: newEnd, totalDuration: newTotal)
+            remainingSeconds = remaining
+            progress = newTotal > 0 ? min(1, max(0, 1 - (remaining / newTotal))) : 0
+        case .paused(let taskID, let taskTitle, let remaining, let total):
+            let newRemaining = remaining + delta
+            let newTotal = total + delta
+            state = .paused(taskID: taskID, taskTitle: taskTitle, remaining: newRemaining, totalDuration: newTotal)
+            remainingSeconds = newRemaining
+            progress = newTotal > 0 ? min(1, max(0, 1 - (newRemaining / newTotal))) : 0
+        case .expired:
+            snooze(minutes: minutes)
+        }
+    }
+
+    /// Starts a fresh snooze countdown of `minutes` (e.g., 10 or 30 minutes) for the current/expired task.
     public func snooze(minutes: Int) {
         guard let taskID = state.activeTaskID, let taskTitle = state.activeTaskTitle else { return }
         let seconds = TimeInterval(max(1, minutes) * 60)
@@ -164,7 +191,7 @@ public final class TimerEngine: ObservableObject {
     private func startTickingIfNeeded() {
         stopTicking()
         guard autoScheduleTicks else { return }
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.tick()
             }
