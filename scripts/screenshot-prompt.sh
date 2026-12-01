@@ -39,7 +39,7 @@ MD
 
 # Sample Obsidian weekly note, so the first prompt of the day shows the weekly-note sidebar.
 mkdir -p "${WORK_DIR}/vault"
-cat > "${WORK_DIR}/vault/weekly.md" <<'MD'
+cat > "${WORK_DIR}/vault/2026-11-30.md" <<'MD'
 # Week
 > [!NOTE]
 > Goals this Week:
@@ -62,7 +62,7 @@ codesign --force --deep --sign - "${SHOT_APP}" >/dev/null 2>&1
 defaults write "${SHOT_BUNDLE_ID}" taskboss.triggerOnAppLaunch -bool true
 defaults write "${SHOT_BUNDLE_ID}" taskboss.autoClearTasksDaily -bool false
 defaults write "${SHOT_BUNDLE_ID}" taskboss.markdownFilePath -string "${WORK_DIR}/tasks.md"
-defaults write "${SHOT_BUNDLE_ID}" taskboss.weeklyNotePathTemplate -string "${WORK_DIR}/vault/weekly.md"
+defaults write "${SHOT_BUNDLE_ID}" taskboss.weeklyNotePathTemplate -string "${WORK_DIR}/vault/2026-11-30.md"
 
 "${SHOT_APP}/Contents/MacOS/${BINARY_NAME}" >"${WORK_DIR}/app.log" 2>&1 &
 APP_PID=$!
