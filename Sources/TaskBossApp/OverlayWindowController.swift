@@ -13,6 +13,13 @@ final class OverlayWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    // Tiling window managers such as AeroSpace tile every window whose accessibility
+    // subrole is AXStandardWindow. Reporting this overlay as a floating window keeps
+    // them from tiling it (which squeezed the user's other windows) or adding it to a workspace.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        .floatingWindow
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown && event.keyCode == 53 { // Escape — intercept even when a TextField has focus
             onEscapePressed?()
@@ -55,6 +62,8 @@ final class OverlayWindowController {
     private var currentContentBuilder: (() -> AnyView)?
     private var currentDismissHandler: (() -> Void)?
     private var currentCloseOnResignActive: Bool = true
+    /// App that was frontmost before the overlay took focus; focus goes back to it on close.
+    private var previousFrontmostApp: NSRunningApplication?
 
     private(set) var activeMode: OverlayMode?
 
@@ -75,6 +84,8 @@ final class OverlayWindowController {
         self.currentContentBuilder = { AnyView(content()) }
         self.currentDismissHandler = onDismiss
         self.shownAt = Date()
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        self.previousFrontmostApp = frontmost == NSRunningApplication.current ? nil : frontmost
 
         presentWindowsAcrossScreens()
 
@@ -116,25 +127,36 @@ final class OverlayWindowController {
             NotificationCenter.default.removeObserver(screenChangeObserver)
             self.screenChangeObserver = nil
         }
-        primaryWindow?.orderOut(nil)
-        primaryWindow = nil
-        for win in secondaryWindows {
-            win.orderOut(nil)
-        }
-        secondaryWindows.removeAll()
+        let wasVisible = primaryWindow != nil
+        tearDownWindows()
         activeMode = nil
         currentContentBuilder = nil
         currentDismissHandler = nil
         shownAt = nil
+
+        // Hand focus back to the app the user was in, so window managers (AeroSpace)
+        // keep focus on the right window and workspace instead of an empty Task Boss.
+        let previous = previousFrontmostApp
+        previousFrontmostApp = nil
+        if wasVisible, let previous, !previous.isTerminated, NSApp.isActive {
+            previous.activate(options: [])
+        }
+    }
+
+    /// Closes (not just hides) every overlay window. Hidden-but-alive windows stay in the
+    /// accessibility tree, and AeroSpace keeps a blank tile for them.
+    private func tearDownWindows() {
+        for win in [primaryWindow].compactMap({ $0 }) + secondaryWindows {
+            win.onEscapePressed = nil
+            win.orderOut(nil)
+            win.close()
+        }
+        primaryWindow = nil
+        secondaryWindows.removeAll()
     }
 
     private func rebuiltWindowsForScreenChange() {
-        primaryWindow?.orderOut(nil)
-        primaryWindow = nil
-        for win in secondaryWindows {
-            win.orderOut(nil)
-        }
-        secondaryWindows.removeAll()
+        tearDownWindows()
         presentWindowsAcrossScreens()
     }
 
