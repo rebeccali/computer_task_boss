@@ -24,6 +24,9 @@ jobs:
           codesign --verify --deep --strict "dist/Task Boss.app"
           plutil -lint "dist/Task Boss.app/Contents/Info.plist"
 
+      - name: Launch check (app starts and stays up)
+        run: ./scripts/launch-check.sh "dist/Task Boss.app" 8
+
   # Redeploys to the Mac that hosts a self-hosted runner (label: taskboss-deploy).
   # Requires a runner registered on that machine; skipped on PRs.
   deploy-local:
@@ -34,8 +37,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build and install to /Applications
-        run: make install
+      # install.sh quits the running app, launch-checks the new build, and only
+      # then replaces /Applications/Task Boss.app. On a failed check it leaves
+      # the old app in place and reopens it, and this job fails.
+      - name: Build, launch-check, and install to /Applications
+        run: chmod +x scripts/*.sh && make install
 
       - name: Relaunch
-        run: open "/Applications/Task Boss.app"
+        run: |
+          open "/Applications/Task Boss.app"
+          sleep 5
+          if ! pgrep -x TaskBoss >/dev/null; then
+            echo "::error::Task Boss is not running 5s after relaunch."
+            exit 1
+          fi
