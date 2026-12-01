@@ -228,7 +228,7 @@ struct TaskPromptView: View {
 
     private var taskListSection: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 if taskStore.incompleteTasks.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.seal.fill")
@@ -246,7 +246,7 @@ struct TaskPromptView: View {
                     .padding(.horizontal, 6)
                 } else {
                     tasksHeader
-                    ForEach(taskStore.incompleteTasks) { task in
+                    ForEach(taskStore.incompleteTasks, id: \.self) { task in
                         taskRow(task)
                     }
                 }
@@ -260,7 +260,7 @@ struct TaskPromptView: View {
                         .padding(.top, 10)
                         .padding(.bottom, 2)
                         .padding(.horizontal, 4)
-                    ForEach(taskStore.completedTasks) { task in
+                    ForEach(taskStore.completedTasks, id: \.self) { task in
                         taskRow(task)
                     }
                 }
@@ -412,10 +412,6 @@ struct TaskPromptView: View {
             isCustomFieldFocused = false
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
                         .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
