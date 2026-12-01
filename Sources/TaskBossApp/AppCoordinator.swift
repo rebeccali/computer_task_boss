@@ -22,6 +22,9 @@ final class AppCoordinator: NSObject {
     private var settingsWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var pendingWakePresentation: DispatchWorkItem?
+    private let dailyResetSchedule = DailyResetSchedule(hour: 4)
+    private var dailyClearTimer: Timer?
+    private var dailyClearObservers: [NSObjectProtocol] = []
 
     // Cached menu bar icons and last rendered snapshot to avoid redundant 2Hz AppKit redraws
     private let idleIcon = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "Task Boss")
@@ -47,6 +50,7 @@ final class AppCoordinator: NSObject {
         setupPopover()
         bindState()
         setupWakeMonitoring()
+        setupDailyClear()
 
         if settings.triggerOnAppLaunch {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
@@ -60,6 +64,10 @@ final class AppCoordinator: NSObject {
         pendingWakePresentation?.cancel()
         pendingWakePresentation = nil
         wakeMonitor.stop()
+        dailyClearTimer?.invalidate()
+        dailyClearTimer = nil
+        dailyClearObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        dailyClearObservers.removeAll()
         chimePlayer.stop()
         timerEngine.stop() // Flushes any active Gaming/Browsing segment to disk
         overlayController.close()
@@ -91,9 +99,19 @@ final class AppCoordinator: NSObject {
                 onToggleTask: { [weak self] task in
                     self?.handleToggleTaskFromPopover(task)
                 },
+                onDeleteTask: { [weak self] task in
+                    self?.deleteTask(task)
+                },
+                onClearTasks: { [weak self] in
+                    self?.clearAllTasks()
+                },
                 onStartTask: { [weak self] task, minutes in
-                    self?.popover.performClose(nil)
-                    self?.startTask(task, durationMinutes: minutes)
+                    guard let self else { return }
+                    self.popover.performClose(nil)
+                    // Keep the running/paused countdown and just switch tasks; start fresh only when there's none.
+                    if !self.timerEngine.switchTask(taskID: task.id, taskTitle: task.title) {
+                        self.startTask(task, durationMinutes: minutes)
+                    }
                 },
                 onOpenFullPrompt: { [weak self] in
                     self?.popover.performClose(nil)
@@ -167,6 +185,9 @@ final class AppCoordinator: NSObject {
 
     private func handleWakeTrigger(_ kind: WakeTriggerKind) {
         pendingWakePresentation?.cancel()
+
+        // Run the 4 AM clear before any prompt so a morning wake shows a fresh list.
+        runDailyClearIfDue()
 
         // Always sync wall-clock timer first so an expired timer shows Time's Up instead of being clobbered.
         timerEngine.tick()
@@ -305,6 +326,86 @@ final class AppCoordinator: NSObject {
         }
     }
 
+    /// Deletes a Markdown task line outright (not just checking it off). Stops the timer if it was the active task.
+    private func deleteTask(_ task: TaskItem) {
+        guard !task.isPersistent else { return }
+        let wasActive = isTaskCurrentlyActive(task)
+        if taskStore.deleteTask(task) && wasActive {
+            chimePlayer.stop()
+            timerEngine.stop()
+        }
+    }
+
+    /// Removes every Markdown task. Gaming/Browsing and their hour log are untouched.
+    /// A timer running on a Markdown task is stopped, since its task no longer exists.
+    private func clearAllTasks() {
+        if let activeID = timerEngine.state.activeTaskID, !persistentStore.isPersistentTaskID(activeID) {
+            chimePlayer.stop()
+            timerEngine.stop()
+            if overlayController.activeMode == .timeUp {
+                overlayController.close()
+            }
+        }
+        taskStore.clearAllTasks()
+        settings.lastTaskClearDate = Date()
+    }
+
+    // MARK: - Daily 4 AM Clear
+
+    private func setupDailyClear() {
+        let center = NSWorkspace.shared.notificationCenter
+        dailyClearObservers.append(center.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.runDailyClearIfDue()
+                self?.scheduleNextDailyClear()
+            }
+        })
+
+        // Turning auto-clear back on starts counting from now instead of wiping right away.
+        settings.$autoClearTasksDaily
+            .dropFirst()
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in
+                self?.settings.lastTaskClearDate = Date()
+            }
+            .store(in: &cancellables)
+
+        runDailyClearIfDue()
+        scheduleNextDailyClear()
+    }
+
+    private func runDailyClearIfDue() {
+        let now = Date()
+        guard settings.autoClearTasksDaily, settings.lastTaskClearDate != nil else {
+            // First run, or auto-clear off: mark "accounted for up to now" so nothing is wiped retroactively.
+            settings.lastTaskClearDate = now
+            return
+        }
+        if dailyResetSchedule.isResetDue(lastReset: settings.lastTaskClearDate, now: now) {
+            clearAllTasks()
+        }
+    }
+
+    private func scheduleNextDailyClear() {
+        dailyClearTimer?.invalidate()
+        // Fire a second after the boundary so the check sees it as passed.
+        let fireDate = dailyResetSchedule.nextBoundary(after: Date()).addingTimeInterval(1)
+        let timer = Timer(fire: fireDate, interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.runDailyClearIfDue()
+                self?.scheduleNextDailyClear()
+            }
+        }
+        timer.tolerance = 30
+        RunLoop.main.add(timer, forMode: .common)
+        dailyClearTimer = timer
+    }
+
     private func handleTimerExpired(taskID: String, taskTitle: String) {
         pendingWakePresentation?.cancel()
         let dndActive = focusDetector.isDoNotDisturbActive()
@@ -340,6 +441,12 @@ final class AppCoordinator: NSObject {
                         subtitle: subtitle,
                         onStartTask: { [weak self] task, minutes in
                             self?.startTask(task, durationMinutes: minutes)
+                        },
+                        onDeleteTask: { [weak self] task in
+                            self?.deleteTask(task)
+                        },
+                        onClearTasks: { [weak self] in
+                            self?.clearAllTasks()
                         },
                         onDismiss: { [weak self] in
                             self?.overlayController.close()

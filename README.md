@@ -1,38 +1,61 @@
 # Task Boss
 
-A lightweight, native macOS menu bar app built with **Swift 6, SwiftUI, and AppKit** (zero external dependencies) that keeps you intentional whenever you sit down at your Mac.
+A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit** (zero external dependencies) that keeps you intentional whenever you sit down at your Mac. Requires macOS 14 or later.
 
 ## Features
 
-- **Configurable Wake Prompts**: Automatically brings up a full-screen, frosted-glass task prompt on:
+### Task prompt on wake
+- **Shows up when you sit down**: a full-screen, frosted-glass task prompt appears on:
   - Screen wake (display off → on)
   - Laptop lid open / system wake
   - Screen unlock / login
   - App launch (with optional Launch at Login)
-  - Built-in cooldown debouncing prevents duplicate prompts when multiple wake events fire together.
-- **Click-Past-Able Full-Screen Focus Card**: Fills the display so you can't miss it, while staying non-blocking — click anywhere outside the card, press `Esc`, click **Skip**, or switch apps anytime.
-- **Markdown-Backed Task List**: Reads and updates standard GitHub-Flavored Markdown checkboxes (`- [ ]` / `- [x]`) in a plain `.md` file (default: `~/Documents/task-boss-tasks.md`), preserving headings, notes, and indentation losslessly and live-reloading external edits from other apps.
-- **Quick-Add & Flexible Timers**: Add new tasks right from the wake prompt or menu bar, and choose **15 / 25 / 45 / 60 min** presets or any custom duration.
-- **Live Menu Bar Countdown**: Displays your active task and a jitter-free monospaced countdown directly in the macOS menu bar. Click it to check off tasks, pause/resume, snooze, or open your Markdown file.
-- **Early Check-Off Flow**: Checking off your active task from the menu bar stops the timer and immediately opens the full-screen prompt to pick your next task.
-- **Big "Time's Up" Overlay & Gentle Chime**: Shows a full-screen notification with **Mark Done & Pick Next**, **Snooze 10 min**, **Snooze 30 min**, and **Switch Task**, accompanied by a soft synthesized harmonic chime that automatically silences when macOS **Do Not Disturb / Focus** is active.
+  - A cooldown stops duplicate prompts when several wake events fire together.
+- **Easy to get past**: click anywhere outside the card, press `Esc`, click **Skip**, or switch apps.
+- **Keyboard friendly**: `↑`/`↓` to pick a task, `Return` to start.
+
+### Tasks in a plain Markdown file
+- Tasks are GitHub-Flavored Markdown checkboxes (`- [ ]` / `- [x]`) in a `.md` file (default: `~/Documents/task-boss-tasks.md`). Headings, notes and indentation are kept as-is, and edits made in other apps show up live.
+- **Add** a task from the prompt or the menu bar.
+- **Check off** a task from the menu bar. Checking off the task you're timing stops the timer and brings up the prompt so you can pick the next one.
+- **Remove** a task outright (not just cross it off) with the trash button that appears when you hover over it, in the prompt or the menu bar.
+- **Clear all tasks** with the **Clear** button (menu bar footer, or above the task list in the prompt). It asks once to confirm.
+- **Daily reset at 4 AM**: every day at 4 AM local time, all tasks (open and done) are cleared so each day starts fresh. If your Mac is asleep at 4 AM, the clear happens when it wakes. Turn this off in Settings → *Clear all tasks every day at 4 AM*.
+  - Clearing removes only checkbox lines. Headings and notes in the file stay.
+  - The built-in Gaming and Browsing tasks and their hours are never cleared.
+  - If a timer is running on a task that gets cleared or removed, the timer stops.
+
+### Gaming & Browsing hours
+- **Gaming** and **Browsing** are always available in the prompt and the menu bar. They can't be checked off.
+- Time spent with a timer running on them is logged, and each shows its **total hours over the past 7 days**.
+- The log lives at `~/Library/Application Support/TaskBoss/activity-log.json` and keeps 30 days of history. Only time the timer is running counts: pauses don't, and nothing past the timer's end is counted.
+
+### Focus timer
+- Pick **15 / 25 / 45 / 60 min** or type any custom length (up to 12 hours).
+- The menu bar shows the active task and a live countdown.
+- From the menu bar: **Pause/Resume**, **-10m** and **+10m** to adjust the time left, or **Stop**. (-10m never takes the timer below one minute.)
+- The play button on a task in the menu bar switches the current timer to that task and keeps the time left (a paused timer resumes). If no timer is going, it starts your default length.
+- **Time's up**: a full-screen overlay with **Mark Done & Pick Next**, **Snooze 10 min**, **Snooze 30 min** and **Switch Task**, plus a soft chime that stays silent while macOS **Do Not Disturb / Focus** is on.
+
+### Settings
+Open from the gear in the menu bar: which wake events show the prompt, wake cooldown, task file location, daily 4 AM clear, default timer, chime and volume, and Launch at Login.
 
 ## Architecture
 
-- `Sources/TaskBossCore/` — Pure, dependency-injected domain library (`MarkdownTaskDocument`, `MarkdownTaskStore`, `TimerEngine`, `WakeEventMonitor`, `FocusModeDetector`, `ChimePlayer`, `AppSettings`, `LaunchAtLoginManager`).
-- `Sources/TaskBossApp/` — Native AppKit + SwiftUI menu bar status item, popover, full-screen `OverlayWindowController`, and settings UI.
-- `Tests/TaskBossCoreTests/` — Deterministic XCTest suite with injectable clocks, isolated `UserDefaults`, and temporary Markdown files.
+- `Sources/TaskBossCore/`: tested logic with injectable clocks and storage (`MarkdownTaskDocument`, `MarkdownTaskStore`, `PersistentTaskStore`, `TimerEngine`, `DailyResetSchedule`, `WakeEventMonitor`, `FocusModeDetector`, `ChimePlayer`, `AppSettings`, `LaunchAtLoginManager`).
+- `Sources/TaskBossApp/`: the AppKit + SwiftUI menu bar item, popover, full-screen overlays and settings window.
+- `Tests/TaskBossCoreTests/`: XCTest suite using fake clocks, isolated `UserDefaults` and temporary files.
 
 ## Build, Test & Deploy
 
 ```bash
-# Run the full test suite
+# Run the test suite
 make test
 
-# Build release Task Boss.app bundle in dist/
+# Build the release Task Boss.app bundle in dist/
 make app
 
-# Create distributable DMG + ZIP with SHA-256 checksums
+# Create a distributable DMG + ZIP with SHA-256 checksums
 make package
 
 # Install to /Applications/Task Boss.app
@@ -46,3 +69,6 @@ To sign with your own Developer ID certificate:
 ```bash
 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" make package
 ```
+
+### CI and auto-deploy
+GitHub Actions (`.github/workflows/ci.yml`) builds and tests every push and pull request to `main` on macOS. When something is merged to `main`, a `deploy-local` job runs on a self-hosted runner (label `taskboss-deploy`) on the owner's Mac, runs `make install`, and relaunches the app, so merging to `main` updates the installed app.

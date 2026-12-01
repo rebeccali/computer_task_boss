@@ -8,6 +8,8 @@ struct MenuBarPopoverView: View {
     @ObservedObject var settings: AppSettings
 
     let onToggleTask: (TaskItem) -> Void
+    let onDeleteTask: (TaskItem) -> Void
+    let onClearTasks: () -> Void
     let onStartTask: (TaskItem, Int) -> Void
     let onOpenFullPrompt: () -> Void
     let onOpenMarkdownFile: () -> Void
@@ -17,6 +19,7 @@ struct MenuBarPopoverView: View {
     @State private var newTaskTitle = ""
     @State private var showCompleted = false
     @State private var hoveredTaskID: String?
+    @State private var isConfirmingClear = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +34,7 @@ struct MenuBarPopoverView: View {
         .frame(maxHeight: 540)
         .onAppear {
             taskStore.load()
+            isConfirmingClear = false
         }
     }
 
@@ -83,6 +87,13 @@ struct MenuBarPopoverView: View {
                     }
                     .controlSize(.small)
 
+                    Button("-10m") {
+                        timerEngine.shorten(minutes: 10)
+                    }
+                    .controlSize(.small)
+                    .disabled(timerEngine.remainingSeconds <= 60)
+                    .help("Take 10 minutes off the current timer")
+
                     Button("+10m") {
                         timerEngine.extend(minutes: 10)
                     }
@@ -130,7 +141,7 @@ struct MenuBarPopoverView: View {
 
     private var quickAddBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "plus")
+            Image(systemName: "square.and.pencil")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             TextField("Add a task…", text: $newTaskTitle)
@@ -265,7 +276,20 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help("Start \(settings.defaultPresetMinutes)m timer for this task")
+                .help(playHelp(for: "this task"))
+            }
+
+            if isHovered {
+                Button {
+                    onDeleteTask(task)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .padding(4)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Remove this task from the list")
             }
         }
         .padding(.horizontal, 8)
@@ -326,7 +350,7 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help("Start \(settings.defaultPresetMinutes)m timer for \(pTask.title)")
+                .help(playHelp(for: pTask.title))
             }
         }
         .padding(.horizontal, 8)
@@ -349,6 +373,8 @@ struct MenuBarPopoverView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Open \(settings.markdownFileURL.lastPathComponent)")
+
+            clearTasksButton
 
             Spacer()
 
@@ -378,6 +404,48 @@ struct MenuBarPopoverView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// Two-step "Clear" button: the first click asks for confirmation, the second clears every Markdown task.
+    @ViewBuilder
+    private var clearTasksButton: some View {
+        if isConfirmingClear {
+            HStack(spacing: 6) {
+                Button("Clear all?") {
+                    isConfirmingClear = false
+                    onClearTasks()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.red)
+                .help("Remove every task from your Markdown file (Gaming and Browsing stay)")
+
+                Button("Cancel") {
+                    isConfirmingClear = false
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            }
+        } else {
+            Button {
+                isConfirmingClear = true
+            } label: {
+                Label("Clear", systemImage: "xmark.bin")
+                    .font(.system(size: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .disabled(taskStore.tasks.isEmpty)
+            .help("Clear all tasks (also happens automatically at 4 AM)")
+        }
+    }
+
+    private func playHelp(for name: String) -> String {
+        if timerEngine.state.isActiveOrPaused {
+            return "Switch the current timer to \(name), keeping the time left"
+        }
+        return "Start \(settings.defaultPresetMinutes)m timer for \(name)"
     }
 
     private func addQuickTask() {

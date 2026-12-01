@@ -128,4 +128,80 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(truncated.contains("…"))
         XCTAssertTrue(truncated.contains("⏸ 10:00"))
     }
+
+    @MainActor
+    func testShortenRunningAndPausedTimer() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+        let task = TaskItem(lineIndex: 0, title: "Write report", isCompleted: false)
+
+        engine.start(task: task, durationMinutes: 25)
+        clock.advance(by: 300) // 20 min left
+        engine.tick()
+
+        engine.shorten(minutes: 10)
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 600, accuracy: 0.01)
+        clock.advance(by: 599)
+        engine.tick()
+        XCTAssertTrue(engine.state.isRunning)
+        clock.advance(by: 1)
+        engine.tick()
+        XCTAssertTrue(engine.state.isExpired)
+
+        // Paused: never drops below the 1 minute floor.
+        engine.start(task: task, durationMinutes: 5)
+        engine.pause()
+        engine.shorten(minutes: 10)
+        XCTAssertTrue(engine.state.isPaused)
+        XCTAssertEqual(engine.remainingSeconds, 60, accuracy: 0.01)
+
+        // Already at the floor: no-op.
+        engine.shorten(minutes: 10)
+        XCTAssertEqual(engine.remainingSeconds, 60, accuracy: 0.01)
+
+        // Idle: no-op.
+        engine.stop()
+        engine.shorten(minutes: 10)
+        XCTAssertEqual(engine.state, .idle)
+    }
+
+    @MainActor
+    func testSwitchTaskKeepsRemainingTime() {
+        let clock = MutableClock()
+        let engine = TimerEngine(nowProvider: { clock.now }, autoScheduleTicks: false)
+        var segments: [(String, TimeInterval)] = []
+        engine.onActiveSegmentFinished = { id, start, end in
+            segments.append((id, end.timeIntervalSince(start)))
+        }
+
+        // Idle: nothing to carry over.
+        XCTAssertFalse(engine.switchTask(taskID: "b", taskTitle: "B"))
+        XCTAssertEqual(engine.state, .idle)
+
+        engine.start(taskID: "a", taskTitle: "A", durationSeconds: 1500)
+        clock.advance(by: 300)
+        XCTAssertTrue(engine.switchTask(taskID: "b", taskTitle: "B"))
+        XCTAssertEqual(engine.state.activeTaskID, "b")
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.remainingSeconds, 1200, accuracy: 0.01)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertEqual(segments.first?.0, "a")
+        XCTAssertEqual(segments.first?.1 ?? 0, 300, accuracy: 0.01)
+
+        // Paused: switching resumes with the same time left.
+        clock.advance(by: 200)
+        engine.pause()
+        clock.advance(by: 1000)
+        XCTAssertTrue(engine.switchTask(taskID: "c", taskTitle: "C"))
+        XCTAssertTrue(engine.state.isRunning)
+        XCTAssertEqual(engine.state.activeTaskTitle, "C")
+        XCTAssertEqual(engine.remainingSeconds, 1000, accuracy: 0.01)
+
+        // Expired: no time left to keep.
+        clock.advance(by: 1000)
+        engine.tick()
+        XCTAssertTrue(engine.state.isExpired)
+        XCTAssertFalse(engine.switchTask(taskID: "d", taskTitle: "D"))
+    }
 }

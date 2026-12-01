@@ -16,6 +16,8 @@ public final class AppSettings: ObservableObject {
         static let chimeVolume = "taskboss.chimeVolume"
         static let defaultPresetMinutes = "taskboss.defaultPresetMinutes"
         static let wakeCooldownSeconds = "taskboss.wakeCooldownSeconds"
+        static let autoClearTasksDaily = "taskboss.autoClearTasksDaily"
+        static let lastTaskClearDate = "taskboss.lastTaskClearDate"
     }
 
     private let defaults: UserDefaults
@@ -69,6 +71,16 @@ public final class AppSettings: ObservableObject {
         didSet { defaults.set(wakeCooldownSeconds, forKey: Keys.wakeCooldownSeconds) }
     }
 
+    /// Clear all Markdown tasks every day at 4 AM local time.
+    @Published public var autoClearTasksDaily: Bool {
+        didSet { defaults.set(autoClearTasksDaily, forKey: Keys.autoClearTasksDaily) }
+    }
+
+    /// When tasks were last cleared (automatically or manually). `nil` until the first check runs.
+    @Published public var lastTaskClearDate: Date? {
+        didSet { defaults.set(lastTaskClearDate, forKey: Keys.lastTaskClearDate) }
+    }
+
     public var markdownFileURL: URL {
         URL(fileURLWithPath: (markdownFilePath as NSString).expandingTildeInPath)
     }
@@ -93,5 +105,7 @@ public final class AppSettings: ObservableObject {
         self.chimeVolume = defaults.object(forKey: Keys.chimeVolume) as? Double ?? 0.55
         self.defaultPresetMinutes = defaults.object(forKey: Keys.defaultPresetMinutes) as? Int ?? 25
         self.wakeCooldownSeconds = defaults.object(forKey: Keys.wakeCooldownSeconds) as? TimeInterval ?? 8.0
+        self.autoClearTasksDaily = defaults.object(forKey: Keys.autoClearTasksDaily) as? Bool ?? true
+        self.lastTaskClearDate = defaults.object(forKey: Keys.lastTaskClearDate) as? Date
     }
 }
