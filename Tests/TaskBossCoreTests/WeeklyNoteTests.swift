@@ -158,6 +158,7 @@ final class WeeklyNoteTests: XCTestCase {
         XCTAssertEqual(schedule.logicalDay(of: date(cal, 2026, 12, 2, 7)), date(cal, 2026, 12, 2))
     }
 
+    @MainActor
     func testWeeklyNoteSettingsPersist() {
         let suite = "WeeklyNoteTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
