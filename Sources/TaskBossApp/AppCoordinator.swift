@@ -338,6 +338,17 @@ final class AppCoordinator: NSObject {
         }
     }
 
+    /// Checks a task off (or back on) from the full-screen prompt. The prompt is already open,
+    /// so checking off the running task just stops its timer instead of re-showing the prompt.
+    private func handleToggleTaskFromPrompt(_ task: TaskItem) {
+        guard !task.isPersistent else { return }
+        let wasActive = isTaskCurrentlyActive(task)
+        if taskStore.toggleTask(task) == true && wasActive {
+            chimePlayer.stop()
+            timerEngine.stop()
+        }
+    }
+
     /// Deletes a Markdown task line outright (not just checking it off). Stops the timer if it was the active task.
     private func deleteTask(_ task: TaskItem) {
         guard !task.isPersistent else { return }
@@ -484,6 +495,9 @@ final class AppCoordinator: NSObject {
                         subtitle: subtitle,
                         onStartTask: { [weak self] task, minutes in
                             self?.startTask(task, durationMinutes: minutes)
+                        },
+                        onToggleTask: { [weak self] task in
+                            self?.handleToggleTaskFromPrompt(task)
                         },
                         onDeleteTask: { [weak self] task in
                             self?.deleteTask(task)

@@ -17,7 +17,7 @@ A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit
 ### Tasks in a plain Markdown file
 - Tasks are GitHub-Flavored Markdown checkboxes (`- [ ]` / `- [x]`) in a `.md` file (default: `~/Documents/task-boss-tasks.md`). Headings, notes and indentation are kept as-is, and edits made in other apps show up live.
 - **Add** a task from the prompt or the menu bar.
-- **Check off** a task from the menu bar. Checking off the task you're timing stops the timer and brings up the prompt so you can pick the next one.
+- **Check off** a task with the checkbox next to it, in the prompt or the menu bar. In the prompt, checked-off tasks move to a **Done** list where you can uncheck them. Checking off the task you're timing stops the timer; from the menu bar it also brings up the prompt so you can pick the next one.
 - **Remove** a task outright (not just cross it off) with the trash button that appears when you hover over it, in the prompt or the menu bar.
 - **Clear all tasks** with the **Clear** button (menu bar footer, or above the task list in the prompt). It asks once to confirm.
 - **Daily reset at 4 AM**: every day at 4 AM local time, all tasks (open and done) are cleared so each day starts fresh. If your Mac is asleep at 4 AM, the clear happens when it wakes. Turn this off in Settings → *Clear all tasks every day at 4 AM*.
