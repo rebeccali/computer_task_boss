@@ -1,6 +1,6 @@
 VERSION ?= 1.0.0
 
-.PHONY: build test app launch-check package install run clean
+.PHONY: build test app launch-check package install stage run clean
 
 build: app
 
@@ -18,6 +18,9 @@ package:
 
 install: app
 	./scripts/install.sh
+
+stage: app
+	./scripts/stage-update.sh
 
 run: app
 	open "dist/Task Boss.app"
