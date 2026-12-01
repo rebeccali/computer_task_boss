@@ -6,13 +6,20 @@ struct TaskPromptView: View {
     @ObservedObject var persistentStore: PersistentTaskStore
     @ObservedObject var timerEngine: TimerEngine
     @ObservedObject var settings: AppSettings
+    @ObservedObject var weeklyNoteStore: WeeklyNoteStore
 
+    /// The first prompt of the day: weekly-note sidebar instead of the collapsed section.
+    let isMorning: Bool
     let headerBadge: String
     let subtitle: String
     let onStartTask: (TaskItem, Int) -> Void
+    let onToggleTask: (TaskItem) -> Void
     let onDeleteTask: (TaskItem) -> Void
     let onClearTasks: () -> Void
+    let onOpenWeeklyNote: () -> Void
     let onDismiss: () -> Void
+    /// Opens the "From weekly note" section on appear (used for screenshots).
+    var weeklySectionStartsExpanded = false
 
     @State private var selectedTaskID: String?
     @State private var selectedPresetMinutes: Int = 25
@@ -28,6 +35,16 @@ struct TaskPromptView: View {
 
     private var allSelectableTasks: [TaskItem] {
         taskStore.incompleteTasks + persistentStore.taskItems
+    }
+
+    private var showsSidebar: Bool {
+        isMorning && settings.weeklyNoteEnabled
+    }
+
+    /// Weekly-note tasks not already in the list (open or done), so pulled tasks drop out.
+    private var availableWeeklyTasks: [WeeklyNoteTask] {
+        guard settings.weeklyNoteEnabled else { return [] }
+        return weeklyNoteStore.tasksNotIn(taskStore.tasks.map(\.title))
     }
 
     private var effectiveMinutes: Int? {
@@ -63,17 +80,31 @@ struct TaskPromptView: View {
                     onDismiss()
                 }
 
-            // Centered focus card
-            VStack(spacing: 0) {
-                headerSection
-                Divider().opacity(0.4)
-                quickAddSection
-                taskListSection
-                Divider().opacity(0.4)
-                timerAndActionFooter
+            // Centered focus card, with the weekly note alongside on the morning prompt
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    headerSection
+                    Divider().opacity(0.4)
+                    quickAddSection
+                    taskListSection
+                    Divider().opacity(0.4)
+                    timerAndActionFooter
+                }
+                .frame(width: 680)
+                .frame(maxHeight: showsSidebar ? .infinity : nil, alignment: .top)
+
+                if showsSidebar {
+                    Divider().opacity(0.4)
+                    WeeklyNoteSidebar(
+                        weeklyNoteStore: weeklyNoteStore,
+                        availableTasks: availableWeeklyTasks,
+                        onAdd: addWeeklyTask,
+                        onOpenNote: onOpenWeeklyNote
+                    )
+                }
             }
-            .frame(width: 680)
             .frame(maxHeight: 700)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(.regularMaterial)
@@ -131,7 +162,7 @@ struct TaskPromptView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text("What are you focusing on?")
+                Text(isMorning ? "Good morning! What's first?" : "What are you focusing on?")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
 
@@ -220,6 +251,29 @@ struct TaskPromptView: View {
                     }
                 }
 
+                // Tasks checked off here (or anywhere) stay visible so a mis-click can be undone.
+                if !taskStore.completedTasks.isEmpty {
+                    Text("DONE")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 10)
+                        .padding(.bottom, 2)
+                        .padding(.horizontal, 4)
+                    ForEach(taskStore.completedTasks) { task in
+                        taskRow(task)
+                    }
+                }
+
+                if !isMorning && settings.weeklyNoteEnabled {
+                    WeeklyNoteCollapsedSection(
+                        weeklyNoteStore: weeklyNoteStore,
+                        availableTasks: availableWeeklyTasks,
+                        onAdd: addWeeklyTask,
+                        startsExpanded: weeklySectionStartsExpanded
+                    )
+                }
+
                 // Always-available persistent tasks (Gaming, Browsing) with 7-day rolling hours
                 HStack {
                     Text("ALWAYS AVAILABLE")
@@ -238,6 +292,8 @@ struct TaskPromptView: View {
 
                 ForEach(persistentStore.persistentTasks) { pTask in
                     HStack(spacing: 6) {
+                        // Lines up with the check-off column above; tracked activities can't be completed.
+                        Color.clear.frame(width: 26, height: 26)
                         persistentTaskRow(pTask)
                         // Keeps rows aligned with the remove button column above; built-ins can't be removed.
                         Color.clear.frame(width: 26, height: 26)
@@ -247,7 +303,8 @@ struct TaskPromptView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 8)
         }
-        .frame(minHeight: 220, maxHeight: 340)
+        // On the morning prompt the card is as tall as the sidebar, so the list takes the extra room.
+        .frame(minHeight: 220, maxHeight: showsSidebar ? .infinity : 340)
     }
 
     private var tasksHeader: some View {
@@ -290,7 +347,13 @@ struct TaskPromptView: View {
     private func taskRow(_ task: TaskItem) -> some View {
         let isHovered = (hoveredTaskID == task.id)
         return HStack(spacing: 6) {
-            taskSelectButton(task)
+            checkOffButton(task)
+
+            if task.isCompleted {
+                completedTaskLabel(task)
+            } else {
+                taskSelectButton(task)
+            }
 
             Button {
                 onDeleteTask(task)
@@ -313,6 +376,32 @@ struct TaskPromptView: View {
                 hoveredTaskID = nil
             }
         }
+    }
+
+    private func checkOffButton(_ task: TaskItem) -> some View {
+        Button {
+            onToggleTask(task)
+        } label: {
+            Image(systemName: task.isCompleted ? "checkmark.square.fill" : "square")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(task.isCompleted ? Color.green : Color.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(task.isCompleted ? "Mark incomplete" : "Check off task")
+    }
+
+    private func completedTaskLabel(_ task: TaskItem) -> some View {
+        Text(task.title)
+            .font(.system(size: 14))
+            .strikethrough(true, color: .secondary)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func taskSelectButton(_ task: TaskItem) -> some View {
@@ -562,6 +651,12 @@ struct TaskPromptView: View {
             selectedTaskID = created.id
             newTaskTitle = ""
             isQuickAddFocused = false
+        }
+    }
+
+    private func addWeeklyTask(_ weeklyTask: WeeklyNoteTask) {
+        if let created = taskStore.addTask(title: weeklyTask.title) {
+            selectedTaskID = created.id
         }
     }
 

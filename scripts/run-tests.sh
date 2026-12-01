@@ -157,6 +157,13 @@ func runAllTests() throws {
         ("UpdateMonitorTests.testDetectsStagedUpdateOnlyWhenDifferent", { try UpdateMonitorTests().testDetectsStagedUpdateOnlyWhenDifferent() }),
         ("UpdateMonitorTests.testInstallScriptSwapsStagedBuildIntoPlace", { try UpdateMonitorTests().testInstallScriptSwapsStagedBuildIntoPlace() }),
         ("UpdateMonitorTests.testInstallScriptKeepsInstalledAppWhenStagedBuildMissing", { try UpdateMonitorTests().testInstallScriptKeepsInstalledAppWhenStagedBuildMissing() }),
+        ("WeeklyNoteTests.testParsesOpenTasksAndSkipsDroppedAndClaudeSections", { WeeklyNoteTests().testParsesOpenTasksAndSkipsDroppedAndClaudeSections() }),
+        ("WeeklyNoteTests.testSuggestionsPreferDueThenGoalsThenSpreadAcrossSections", { WeeklyNoteTests().testSuggestionsPreferDueThenGoalsThenSpreadAcrossSections() }),
+        ("WeeklyNoteTests.testSuggestReturnsFewerWhenNoteIsSmall", { WeeklyNoteTests().testSuggestReturnsFewerWhenNoteIsSmall() }),
+        ("WeeklyNoteTests.testLocatorBuildsQuarterFolderAndMondayName", { WeeklyNoteTests().testLocatorBuildsQuarterFolderAndMondayName() }),
+        ("WeeklyNoteTests.testLocatorFallsBackToLastWeeksNote", { try WeeklyNoteTests().testLocatorFallsBackToLastWeeksNote() }),
+        ("WeeklyNoteTests.testFirstPromptOfDayUsesFourAMBoundary", { WeeklyNoteTests().testFirstPromptOfDayUsesFourAMBoundary() }),
+        ("WeeklyNoteTests.testWeeklyNoteSettingsPersist", { WeeklyNoteTests().testWeeklyNoteSettingsPersist() }),
     ]
 
     var passed = 0

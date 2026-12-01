@@ -17,13 +17,21 @@ A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit
 ### Tasks in a plain Markdown file
 - Tasks are GitHub-Flavored Markdown checkboxes (`- [ ]` / `- [x]`) in a `.md` file (default: `~/Documents/task-boss-tasks.md`). Headings, notes and indentation are kept as-is, and edits made in other apps show up live.
 - **Add** a task from the prompt or the menu bar.
-- **Check off** a task from the menu bar. Checking off the task you're timing stops the timer and brings up the prompt so you can pick the next one.
+- **Check off** a task with the checkbox next to it, in the prompt or the menu bar. In the prompt, checked-off tasks move to a **Done** list where you can uncheck them. Checking off the task you're timing stops the timer; from the menu bar it also brings up the prompt so you can pick the next one.
 - **Remove** a task outright (not just cross it off) with the trash button that appears when you hover over it, in the prompt or the menu bar.
 - **Clear all tasks** with the **Clear** button (menu bar footer, or above the task list in the prompt). It asks once to confirm.
 - **Daily reset at 4 AM**: every day at 4 AM local time, all tasks (open and done) are cleared so each day starts fresh. If your Mac is asleep at 4 AM, the clear happens when it wakes. Turn this off in Settings → *Clear all tasks every day at 4 AM*.
   - Clearing removes only checkbox lines. Headings and notes in the file stay.
   - The built-in Gaming and Browsing tasks and their hours are never cleared.
   - If a timer is running on a task that gets cleared or removed, the timer stops.
+
+### Morning picks from the Obsidian weekly note
+
+- The first prompt of each day (the day starts at 4 AM) is the **morning prompt**. It reads this week's Obsidian weekly note, adds about 5 suggested tasks to the list, and shows the note's other open tasks in a sidebar. Click one to pull it into the list.
+- Suggestions favor tasks that are overdue or due today (`📅 YYYY-MM-DD`), then the week's goals callout, then tasks due this week, then the rest, rotating across the note's sections.
+- Later prompts have a collapsed **From weekly note** section to pull more tasks from.
+- Unchecked tasks under `Dropped`, `Claude tasks` and `Summaries` are skipped. Task Boss only reads the note; it never writes to the vault.
+- The note path is set in Settings, default `~/code_stuff/notes_obsidian/ctvc/Journal/{year}-Q{quarter}/{monday}.md`. Until this week's note exists, last week's is used.
 
 ### Gaming & Browsing hours
 - **Gaming** and **Browsing** are always available in the prompt and the menu bar. They can't be checked off.
