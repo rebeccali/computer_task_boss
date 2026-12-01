@@ -159,6 +159,7 @@ func runAllTests() throws {
         ("UpdateMonitorTests.testInstallScriptKeepsInstalledAppWhenStagedBuildMissing", { try UpdateMonitorTests().testInstallScriptKeepsInstalledAppWhenStagedBuildMissing() }),
         ("WeeklyNoteTests.testParsesOpenTasksAndSkipsDroppedAndClaudeSections", { WeeklyNoteTests().testParsesOpenTasksAndSkipsDroppedAndClaudeSections() }),
         ("WeeklyNoteTests.testSuggestionsPreferDueThenGoalsThenSpreadAcrossSections", { WeeklyNoteTests().testSuggestionsPreferDueThenGoalsThenSpreadAcrossSections() }),
+        ("WeeklyNoteTests.testStripsObsidianCommentsFromTitles", { WeeklyNoteTests().testStripsObsidianCommentsFromTitles() }),
         ("WeeklyNoteTests.testSuggestReturnsFewerWhenNoteIsSmall", { WeeklyNoteTests().testSuggestReturnsFewerWhenNoteIsSmall() }),
         ("WeeklyNoteTests.testLocatorBuildsQuarterFolderAndMondayName", { WeeklyNoteTests().testLocatorBuildsQuarterFolderAndMondayName() }),
         ("WeeklyNoteTests.testLocatorFallsBackToLastWeeksNote", { try WeeklyNoteTests().testLocatorFallsBackToLastWeeksNote() }),

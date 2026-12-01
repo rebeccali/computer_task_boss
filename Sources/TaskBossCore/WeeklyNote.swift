@@ -120,7 +120,12 @@ public enum WeeklyNoteParser {
 
     /// Strips Markdown and Obsidian syntax so titles read cleanly in Task Boss.
     static func cleanTitle(_ raw: String, calendar: Calendar) -> (String, Date?) {
-        var text = raw
+        // Obsidian comments: drop every %%…%% and anything after an unclosed %% (e.g. trailing
+        // "%% id: … %%" metadata), then any stray % left at the end.
+        var text = replace(#"%%.*?(%%|$)"#, in: raw) { _ in "" }
+        while text.hasSuffix("%") || text.hasSuffix(" ") {
+            text = String(text.dropLast())
+        }
 
         // 📅 2026-12-03 (Tasks plugin due date)
         var due: Date?
