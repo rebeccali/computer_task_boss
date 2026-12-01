@@ -1,6 +1,6 @@
 VERSION ?= 1.0.0
 
-.PHONY: build test app package install run clean
+.PHONY: build test app launch-check package install run clean
 
 build: app
 
@@ -9,6 +9,9 @@ test:
 
 app:
 	VERSION=$(VERSION) ./scripts/build-app.sh
+
+launch-check: app
+	./scripts/launch-check.sh
 
 package:
 	VERSION=$(VERSION) ./scripts/package-release.sh
