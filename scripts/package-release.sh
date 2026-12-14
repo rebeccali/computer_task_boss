@@ -16,7 +16,7 @@ fi
 echo "==> Creating ZIP archive: ${ZIP_PATH}"
 rm -f "${ZIP_PATH}" "${ZIP_PATH}.sha256"
 ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${ZIP_PATH}"
-shasum -a 256 "${ZIP_PATH}" > "${ZIP_PATH}.sha256"
+(cd "${DIST_DIR}" && shasum -a 256 "$(basename "${ZIP_PATH}")" > "$(basename "${ZIP_PATH}").sha256")
 
 echo "==> Creating DMG installer: ${DMG_PATH}"
 rm -rf "${DMG_STAGE}" "${DMG_PATH}" "${DMG_PATH}.sha256"
@@ -30,7 +30,7 @@ if hdiutil create \
     -ov \
     -format UDZO \
     "${DMG_PATH}"; then
-    shasum -a 256 "${DMG_PATH}" > "${DMG_PATH}.sha256"
+    (cd "${DIST_DIR}" && shasum -a 256 "$(basename "${DMG_PATH}")" > "$(basename "${DMG_PATH}").sha256")
     echo "==> Created DMG: ${DMG_PATH}"
 else
     echo "==> Note: hdiutil skipped (disk-image creation requires a non-sandboxed macOS session)."
