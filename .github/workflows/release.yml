@@ -1,0 +1,114 @@
+name: Release
+
+# Pushing a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`)
+# builds Task Boss on a GitHub-hosted macOS runner and publishes a GitHub
+# Release with a .zip, a .dmg and SHA-256 checksums.
+#
+# Running it by hand (Actions → Release → Run workflow) builds and uploads the
+# same files as a workflow artifact without publishing a release, as a dry run.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Work out version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            version="${REF_NAME#v}"
+          else
+            version="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$REF_NAME' is not a version like v1.2.3"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run Unit Tests
+        run: chmod +x scripts/*.sh scripts/*.swift && ./scripts/run-tests.sh
+
+      - name: Build Task Boss.app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_ID: ${{ github.sha }}
+        run: ./scripts/build-app.sh
+
+      - name: Verify bundle
+        run: |
+          codesign --verify --deep --strict "dist/Task Boss.app"
+          plutil -lint "dist/Task Boss.app/Contents/Info.plist"
+
+      - name: Launch check (app starts and stays up)
+        run: ./scripts/launch-check.sh "dist/Task Boss.app" 8
+
+      - name: Package .zip and .dmg
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/package-release.sh
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/*.dmg
+            dist/*.sha256
+          if-no-files-found: error
+
+  # Separate job so the token that can write releases never runs the build.
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub Release and upload its files
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release-files
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          cat > notes.md <<NOTES
+          Requires macOS 14 (Sonoma) or later on an Apple silicon Mac.
+
+          This build isn't notarized by Apple, so macOS blocks it the first time you open it.
+          See [Install a prebuilt release](https://github.com/${GITHUB_REPOSITORY}#install-a-prebuilt-release) for the one-time steps.
+          NOTES
+          gh release create "$TAG" release-files/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Task Boss $VERSION" \
+            --notes-file notes.md \
+            --generate-notes \
+            "${prerelease[@]}"

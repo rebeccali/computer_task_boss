@@ -27,11 +27,34 @@ It's written in Swift with SwiftUI and AppKit and has no third-party dependencie
 ## Requirements
 
 - macOS 14 (Sonoma) or later on an Apple silicon Mac (the build scripts target `arm64`).
-- Xcode 15 or later, or the Xcode Command Line Tools (`xcode-select --install`), for Swift 5.9+.
+- To build from source: Xcode 15 or later, or the Xcode Command Line Tools (`xcode-select --install`), for Swift 5.9+.
 
 ## Install
 
-There are no prebuilt releases yet, so build it from source:
+### Install a prebuilt release
+
+1. Download `Task-Boss-<version>-macOS.dmg` (or the `.zip`) from the [latest release](https://github.com/rebeccali/computer_task_boss/releases/latest).
+2. Open the `.dmg` and drag **Task Boss** to **Applications** (or unzip the `.zip` and move `Task Boss.app` there).
+3. Open **Task Boss** from Applications. It lives in the menu bar and has no Dock icon.
+
+Release builds aren't signed with an Apple Developer ID or notarized, so the first time you open the app macOS says it can't verify it. To allow it once:
+
+- **macOS 15 (Sequoia) or later:** try to open the app, click **Done**, then go to **System Settings → Privacy & Security**, scroll down to the message about Task Boss and click **Open Anyway**, then confirm.
+- **macOS 14 (Sonoma):** Control-click (or right-click) the app in Applications, choose **Open**, then click **Open** again.
+
+Or remove the download quarantine flag in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Task Boss.app"
+```
+
+Each release lists a SHA-256 checksum for every file. To check a download:
+
+```bash
+shasum -a 256 -c Task-Boss-<version>-macOS.dmg.sha256
+```
+
+### Build from source
 
 ```bash
 git clone https://github.com/rebeccali/computer_task_boss.git
@@ -131,6 +154,17 @@ SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" make package
 ```
 
 Set `VERSION=1.2.3` to change the version number.
+
+### Releases
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) publishes a GitHub Release when a version tag is pushed:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+It runs the tests, builds and launch-checks the app on a GitHub-hosted macOS runner, packages the `.zip` and `.dmg` with `scripts/package-release.sh`, and attaches them with their checksums to a release named after the tag. Tags with a suffix (such as `v0.2.0-beta.1`) are marked as pre-releases. Running the workflow by hand from the Actions tab builds the same files as a workflow artifact without publishing anything.
 
 ### Continuous integration
 
