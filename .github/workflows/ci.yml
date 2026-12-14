@@ -23,7 +23,7 @@ jobs:
       pull-requests: write   # post the screenshot comment on the PR
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run Unit Tests
         run: chmod +x scripts/*.sh scripts/*.swift && ./scripts/run-tests.sh
@@ -83,7 +83,7 @@ jobs:
     runs-on: [self-hosted, macOS, taskboss-deploy]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Builds, launch-checks a copy alongside the running app, and stages the
       # new build. Task Boss then shows "Update ready" with a Restart button in
