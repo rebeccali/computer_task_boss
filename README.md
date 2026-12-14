@@ -20,6 +20,8 @@ It's written in Swift with SwiftUI and AppKit and has no third-party dependencie
 - **Gaming and Browsing hours.** Two built-in tasks that can't be checked off. Time spent with a timer running on them is logged locally and shown as a rolling 7-day total.
 - **Morning picks from an Obsidian weekly note (optional).** If you keep a weekly note in Obsidian, the first prompt of each day can suggest a handful of its open tasks and show the rest in a sidebar. Task Boss only reads the note; it never writes to your vault.
 
+![The menu bar dropdown with a running timer](docs/images/menu-bar.png)
+
 ![The morning prompt with weekly-note suggestions](docs/images/morning-prompt.png)
 
 ## Requirements
