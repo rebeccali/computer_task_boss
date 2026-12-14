@@ -14,7 +14,7 @@ final class WeeklyNoteTests: XCTestCase {
     }
 
     // Shaped like the real weekly note: goals callout, sections, nested tasks,
-    // Claude approval boxes, a Dropped section and a base-22 block.
+    // approval checkboxes, a Dropped section and a generated block.
     private let sampleNote = """
     # 2026-11-30 Week
     # TODO
@@ -24,17 +24,17 @@ final class WeeklyNoteTests: XCTestCase {
     > - [ ] Read 3 papers related to my curiosity
     > - [x] Finished goal
 
-    ## Odd Limina
-    - [ ] Reach back out to Toph
+    ## Side project
+    - [ ] Reach back out to Sam
     ## Job stuff
     How do I stay accountable?
-    \t- [ ] talk to B Reinhardt - is my plan reasonable?
-    - [ ] Apply to cofounder matching at Climate Founders https://www.climatefounders.com/accelerator
+    \t- [ ] talk to a mentor - is my plan reasonable?
+    - [ ] Apply to the founders program https://example.com/accelerator
     - [x] Already done task
-    - [ ] read [the june paper from zesk](https://journals.sagepub.com/doi/x)
+    - [ ] read [the june paper](https://example.org/doi/x)
     ## Chores
-    - [ ] Return amazon stylus, zipper
-    - [ ] https://starshot-founders.web.app/
+    - [ ] Return stylus, zipper
+    - [ ] https://example.net/
     ### Claude tasks
     - [ ] Suggest: move [[Policy Exploration 2025]] into a subfolder
     \t- [ ] go ahead (check to approve)
@@ -46,11 +46,11 @@ final class WeeklyNoteTests: XCTestCase {
     - [ ] not a task, inside Summaries
     # Notes
     ## Filed
-    %% base-22:start %%
+    %% generated:start %%
     ### Tasks
-    - [ ] Ask for 20 minutes next week 📅 2026-12-03 · [[Dana Whitfield]]
+    - [ ] Ask for 20 minutes next week 📅 2026-12-03 · [[Alex Doe]]
     - [ ] Overdue follow up 📅 2026-11-28 · [[Companies/Example Co|Example Co.]]
-    %% base-22:end %%
+    %% generated:end %%
     """
 
     func testParsesOpenTasksAndSkipsDroppedAndClaudeSections() {
@@ -60,19 +60,19 @@ final class WeeklyNoteTests: XCTestCase {
 
         XCTAssertEqual(titles, [
             "Read 3 papers related to my curiosity",
-            "Reach back out to Toph",
-            "talk to B Reinhardt - is my plan reasonable?",
-            "Apply to cofounder matching at Climate Founders https://www.climatefounders.com/accelerator",
-            "read the june paper from zesk",
-            "Return amazon stylus, zipper",
-            "https://starshot-founders.web.app/",
-            "Ask for 20 minutes next week · Dana Whitfield",
+            "Reach back out to Sam",
+            "talk to a mentor - is my plan reasonable?",
+            "Apply to the founders program https://example.com/accelerator",
+            "read the june paper",
+            "Return stylus, zipper",
+            "https://example.net/",
+            "Ask for 20 minutes next week · Alex Doe",
             "Overdue follow up · Example Co.",
         ])
 
         XCTAssertTrue(tasks[0].isGoal)
         XCTAssertEqual(tasks[0].section, "Goals")
-        XCTAssertEqual(tasks[1].section, "Odd Limina")
+        XCTAssertEqual(tasks[1].section, "Side project")
         XCTAssertEqual(tasks[2].depth, 1)
         XCTAssertEqual(tasks[2].section, "Job stuff")
         XCTAssertTrue(tasks[6].isBareLink)
@@ -89,7 +89,7 @@ final class WeeklyNoteTests: XCTestCase {
 
         let picks = WeeklyTaskSuggester.suggest(
             from: tasks,
-            excluding: ["reach back out to toph"], // already in the list, case-insensitive
+            excluding: ["reach back out to sam"], // already in the list, case-insensitive
             count: 5,
             today: today,
             calendar: cal
@@ -98,9 +98,9 @@ final class WeeklyNoteTests: XCTestCase {
         XCTAssertEqual(picks, [
             "Overdue follow up · Example Co.",          // overdue
             "Read 3 papers related to my curiosity",    // goal
-            "Ask for 20 minutes next week · Dana Whitfield", // due within 7 days
-            "Apply to cofounder matching at Climate Founders https://www.climatefounders.com/accelerator", // Job stuff
-            "Return amazon stylus, zipper",              // Chores: rotates to the next section
+            "Ask for 20 minutes next week · Alex Doe", // due within 7 days
+            "Apply to the founders program https://example.com/accelerator", // Job stuff
+            "Return stylus, zipper",              // Chores: rotates to the next section
         ])
     }
 
@@ -109,7 +109,7 @@ final class WeeklyNoteTests: XCTestCase {
         let note = """
         ## A
         - [ ] Call the plumber %% id: 7f3a %%
-        - [ ] Book flights %%added by base-22%% 📅 2026-12-03
+        - [ ] Book flights %%added by a plugin%% 📅 2026-12-03
         - [ ] Return the stylus %%unclosed comment
         - [ ] Read chapter 4 %
         - [ ] Hit 50% of the goal today

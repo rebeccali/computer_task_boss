@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Task Boss isn't working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! Please don't paste your real task file or notes; a small made-up example is enough.
+        Security problems go through SECURITY.md, not public issues.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings and ...
+        2. Lock the screen and come back
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 15.2, MacBook Air M2
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Task Boss version or commit
+      placeholder: main @ abc1234
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Optional. Console.app output filtered to "TaskBoss" helps with crashes.

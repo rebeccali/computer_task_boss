@@ -17,22 +17,22 @@ enum PreviewRenderer {
     # 2026-11-30 Week
     > [!NOTE]
     > Goals this Week:
-    > - [ ] Draft the fusion materials post
-    > - [ ] Set up an accountability check-in
-    ## Job stuff
-    - [ ] Apply to the cofounder matching program
-    - [ ] Talk to Lauren about the research path
-    \t- [ ] Read the techno-economic analysis primer
-    - [ ] Follow up with the climate fund 📅 2026-12-03
+    > - [ ] Draft the quarterly planning doc
+    > - [ ] Set up a weekly review habit
+    ## Work
+    - [ ] Review the onboarding checklist
+    - [ ] Prepare slides for Thursday's sync
+    \t- [ ] Collect last quarter's numbers
+    - [ ] Send the project proposal 📅 2026-12-03
     ## Side projects
-    - [ ] Reach back out to Toph
-    - [ ] Sketch the STEP → drawing design doc
+    - [ ] Write the README for the side project
+    - [ ] Sketch the plugin design doc
     ## Chores
-    - [ ] Return the stylus and zipper
-    - [ ] Install Tailscale on the Mac mini
+    - [ ] Return the extra phone charger
+    - [ ] Back up the home server
     ## Reading
-    - [ ] Drive by Daniel Pink
-    - [ ] The contrails explainer
+    - [ ] Finish chapter 4 of the history book
+    - [ ] The batteries explainer
     """
 
     static func run(outputDirectory: URL) {
@@ -98,7 +98,7 @@ enum PreviewRenderer {
 
 /// The running-timer menu bar item, with the task name (old default, now a setting) and without.
 private struct MenuBarItemPreview: View {
-    private let task = "checking cabin website"
+    private let task = "Writing the quarterly update"
     private let remaining: TimeInterval = 168
 
     var body: some View {
