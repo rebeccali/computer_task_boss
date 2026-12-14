@@ -157,14 +157,13 @@ Set `VERSION=1.2.3` to change the version number.
 
 ### Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) publishes a GitHub Release when a version tag is pushed:
+Releases are built on a Mac and uploaded with the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). From an up-to-date `main`:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+make release VERSION=0.1.0
 ```
 
-It runs the tests, builds and launch-checks the app on a GitHub-hosted macOS runner, packages the `.zip` and `.dmg` with `scripts/package-release.sh`, and attaches them with their checksums to a release named after the tag. Tags with a suffix (such as `v0.2.0-beta.1`) are marked as pre-releases. Running the workflow by hand from the Actions tab builds the same files as a workflow artifact without publishing anything.
+[`scripts/publish-release.sh`](scripts/publish-release.sh) runs the tests, builds and launch-checks the app, packages the `.zip` and `.dmg`, tags the commit `v0.1.0`, pushes the tag and creates a GitHub Release with the files and their checksums. Versions with a suffix (such as `0.2.0-beta.1`) are published as pre-releases.
 
 ### Continuous integration
 

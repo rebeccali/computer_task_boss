@@ -1,6 +1,6 @@
 VERSION ?= 1.0.0
 
-.PHONY: build test app launch-check package install stage run clean
+.PHONY: build test app launch-check package release install stage run clean
 
 build: app
 
@@ -15,6 +15,10 @@ launch-check: app
 
 package:
 	VERSION=$(VERSION) ./scripts/package-release.sh
+
+release:
+	@if [ "$(origin VERSION)" = "file" ]; then echo "Set a version, e.g. make release VERSION=0.1.0"; exit 1; fi
+	VERSION=$(VERSION) ./scripts/publish-release.sh
 
 install: app
 	./scripts/install.sh
