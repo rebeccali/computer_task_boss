@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Non-disruptive deploy, used by CI on the self-hosted Mac.
+# Non-disruptive deploy (`make stage`). Also used by the optional self-hosted CI deploy job.
 #
 # Launch-checks dist/Task Boss.app, then:
 #   - if Task Boss is running, copies the build to

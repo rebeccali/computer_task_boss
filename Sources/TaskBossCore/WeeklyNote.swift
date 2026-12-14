@@ -38,7 +38,7 @@ public struct WeeklyNoteTask: Identifiable, Equatable, Hashable, Sendable {
 
 public enum WeeklyNoteParser {
     /// Sections whose checkboxes aren't to-dos for the day: dropped tasks, approval checkboxes for
-    /// Claude's vault suggestions, and the generated summaries. Matched case-insensitively.
+    /// AI-suggested vault changes, and the generated summaries. Matched case-insensitively.
     public static let skippedSections: Set<String> = ["dropped", "claude tasks", "summaries"]
 
     public static func parse(_ markdown: String, calendar: Calendar = .current) -> [WeeklyNoteTask] {
@@ -155,7 +155,7 @@ public enum WeeklyNoteParser {
         text = text.replacingOccurrences(of: "**", with: "")
         text = text.replacingOccurrences(of: "__", with: "")
         text = text.replacingOccurrences(of: "`", with: "")
-        // Trailing " · " separators left behind by base-22 rows.
+        // Trailing " · " separators left behind by generated rows (e.g. "task · [[Person]]").
         let collapsed = MarkdownTaskDocument.sanitizeTitle(text)
         var trimmed = collapsed
         while trimmed.hasSuffix("·") || trimmed.hasSuffix("-") {
@@ -276,7 +276,7 @@ public enum WeeklyTaskSuggester {
 /// Resolves the weekly note's path from a template. Tokens:
 /// `{year}` (Monday's year), `{quarter}` (1–4, from Monday), `{monday}` (Monday as YYYY-MM-DD).
 public struct WeeklyNoteLocator: Sendable {
-    public static let defaultTemplate = "~/code_stuff/notes_obsidian/ctvc/Journal/{year}-Q{quarter}/{monday}.md"
+    public static let defaultTemplate = "~/Documents/Obsidian/Journal/{year}-Q{quarter}/{monday}.md"
 
     public let template: String
     public let calendar: Calendar

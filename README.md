@@ -1,87 +1,151 @@
 # Task Boss
 
-A lightweight, native macOS menu bar app built with **Swift, SwiftUI, and AppKit** (zero external dependencies) that keeps you intentional whenever you sit down at your Mac. Requires macOS 14 or later.
+[![macOS CI](https://github.com/rebeccali/computer_task_boss/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rebeccali/computer_task_boss/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platform: macOS 14+](https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey.svg)
+![Swift 5.9+](https://img.shields.io/badge/Swift-5.9%2B-orange.svg)
+
+Task Boss is a small native macOS menu bar app that keeps you intentional whenever you sit down at your Mac. Each time you wake the screen, open the lid or unlock, it asks what you're about to do, lets you pick a task from a plain Markdown file, and starts a focus timer.
+
+It's written in Swift with SwiftUI and AppKit and has no third-party dependencies.
+
+![The task prompt](docs/images/task-prompt.png)
 
 ## Features
 
-### Task prompt on wake
-- **Shows up when you sit down**: a full-screen, frosted-glass task prompt appears on:
-  - Screen wake (display off → on)
-  - Laptop lid open / system wake
-  - Screen unlock / login
-  - App launch (with optional Launch at Login)
-  - A cooldown stops duplicate prompts when several wake events fire together.
-- **Easy to get past**: click anywhere outside the card, press `Esc`, click **Skip**, or switch apps.
-- **Keyboard friendly**: `↑`/`↓` to pick a task, `Return` to start.
+- **A task prompt when you sit down.** A full-screen, frosted-glass prompt appears on screen wake, lid open, unlock, login and app launch. A short cooldown stops duplicate prompts. Press `Esc`, click outside the card or click **Skip** to get past it; use `↑`/`↓` and `Return` to pick a task.
+- **Tasks in a plain Markdown file.** Tasks are GitHub-style checkboxes (`- [ ]` / `- [x]`) in a `.md` file you choose. Headings, notes and indentation are kept, and edits made in other apps show up live. Add, check off, remove or clear tasks from the prompt or the menu bar.
+- **Daily reset.** Optionally clears all checkbox tasks every day at 4 AM (or on the next wake), so each day starts fresh. Headings and notes stay.
+- **Focus timer.** 15 / 25 / 45 / 60 minutes or any custom length. The menu bar shows the countdown, with Pause, Stop, −10m and +10m. When time's up, a full-screen overlay offers **Mark Done & Pick Next**, **Snooze** or **Switch Task**, with a soft chime that stays quiet while Focus / Do Not Disturb is on.
+- **Gaming and Browsing hours.** Two built-in tasks that can't be checked off. Time spent with a timer running on them is logged locally and shown as a rolling 7-day total.
+- **Morning picks from an Obsidian weekly note (optional).** If you keep a weekly note in Obsidian, the first prompt of each day can suggest a handful of its open tasks and show the rest in a sidebar. Task Boss only reads the note; it never writes to your vault.
 
-### Tasks in a plain Markdown file
-- Tasks are GitHub-Flavored Markdown checkboxes (`- [ ]` / `- [x]`) in a `.md` file (default: `~/Documents/task-boss-tasks.md`). Headings, notes and indentation are kept as-is, and edits made in other apps show up live.
-- **Add** a task from the prompt or the menu bar.
-- **Check off** a task with the checkbox next to it, in the prompt or the menu bar. In the prompt, checked-off tasks move to a **Done** list where you can uncheck them. Checking off the task you're timing stops the timer; from the menu bar it also brings up the prompt so you can pick the next one.
-- **Remove** a task outright (not just cross it off) with the trash button that appears when you hover over it, in the prompt or the menu bar.
-- **Clear all tasks** with the **Clear** button (menu bar footer, or above the task list in the prompt). It asks once to confirm.
-- **Daily reset at 4 AM**: every day at 4 AM local time, all tasks (open and done) are cleared so each day starts fresh. If your Mac is asleep at 4 AM, the clear happens when it wakes. Turn this off in Settings → *Clear all tasks every day at 4 AM*.
-  - Clearing removes only checkbox lines. Headings and notes in the file stay.
-  - The built-in Gaming and Browsing tasks and their hours are never cleared.
-  - If a timer is running on a task that gets cleared or removed, the timer stops.
+![The menu bar dropdown with a running timer](docs/images/menu-bar.png)
 
-### Morning picks from the Obsidian weekly note
+![The morning prompt with weekly-note suggestions](docs/images/morning-prompt.png)
 
-- The first prompt of each day (the day starts at 4 AM) is the **morning prompt**. It reads this week's Obsidian weekly note, adds about 5 suggested tasks to the list, and shows the note's other open tasks in a sidebar. Click one to pull it into the list.
-- Suggestions favor tasks that are overdue or due today (`📅 YYYY-MM-DD`), then the week's goals callout, then tasks due this week, then the rest, rotating across the note's sections.
-- Later prompts have a collapsed **From weekly note** section to pull more tasks from.
-- Unchecked tasks under `Dropped`, `Claude tasks` and `Summaries` are skipped. Task Boss only reads the note; it never writes to the vault.
-- The note path is set in Settings, default `~/code_stuff/notes_obsidian/ctvc/Journal/{year}-Q{quarter}/{monday}.md`. Until this week's note exists, last week's is used.
+## Requirements
 
-### Gaming & Browsing hours
-- **Gaming** and **Browsing** are always available in the prompt and the menu bar. They can't be checked off.
-- Time spent with a timer running on them is logged, and each shows its **total hours over the past 7 days**.
-- The log lives at `~/Library/Application Support/TaskBoss/activity-log.json` and keeps 30 days of history. Only time the timer is running counts: pauses don't, and nothing past the timer's end is counted.
+- macOS 14 (Sonoma) or later on an Apple silicon Mac (the build scripts target `arm64`).
+- Xcode 15 or later, or the Xcode Command Line Tools (`xcode-select --install`), for Swift 5.9+.
 
-### Focus timer
-- Pick **15 / 25 / 45 / 60 min** or type any custom length (up to 12 hours).
-- The menu bar shows the active task and a live countdown.
-- From the menu bar: **Pause/Resume**, **-10m** and **+10m** to adjust the time left, or **Stop**. (-10m never takes the timer below one minute.)
-- The play button on a task in the menu bar switches the current timer to that task and keeps the time left (a paused timer resumes). If no timer is going, it starts your default length.
-- **Time's up**: a full-screen overlay with **Mark Done & Pick Next**, **Snooze 10 min**, **Snooze 30 min** and **Switch Task**, plus a soft chime that stays silent while macOS **Do Not Disturb / Focus** is on.
+## Install
 
-### Settings
-Open from the gear in the menu bar: which wake events show the prompt, wake cooldown, task file location, daily 4 AM clear, default timer, chime and volume, and Launch at Login.
-
-## Architecture
-
-- `Sources/TaskBossCore/`: tested logic with injectable clocks and storage (`MarkdownTaskDocument`, `MarkdownTaskStore`, `PersistentTaskStore`, `TimerEngine`, `DailyResetSchedule`, `WakeEventMonitor`, `FocusModeDetector`, `ChimePlayer`, `AppSettings`, `LaunchAtLoginManager`, `UpdateMonitor`).
-- `Sources/TaskBossApp/`: the AppKit + SwiftUI menu bar item, popover, full-screen overlays and settings window.
-- `Tests/TaskBossCoreTests/`: XCTest suite using fake clocks, isolated `UserDefaults` and temporary files.
-
-## Build, Test & Deploy
+There are no prebuilt releases yet, so build it from source:
 
 ```bash
-# Run the test suite
-make test
-
-# Build the release Task Boss.app bundle in dist/
-make app
-
-# Create a distributable DMG + ZIP with SHA-256 checksums
-make package
-
-# Launch-check the build, then install to /Applications/Task Boss.app (quits the running app)
+git clone https://github.com/rebeccali/computer_task_boss.git
+cd computer_task_boss
 make install
+```
 
-# Launch-check the build and stage it for the in-app "Update ready" Restart button
-make stage
+`make install` builds the app, checks that the new app launches and stays up, and then installs it to `/Applications/Task Boss.app` (quitting a running copy first). Open **Task Boss** from Applications or Spotlight; it lives in the menu bar and has no Dock icon.
 
-# Run directly from dist/
-make run
+The local build is ad-hoc signed, which is fine on the Mac that built it. To share a build with other Macs, sign it with your own Developer ID (see [Packaging](#packaging)).
+
+## Usage
+
+1. Click the Task Boss icon in the menu bar and open **Settings** (the gear).
+2. Choose where your task file lives. The default is `~/Documents/task-boss-tasks.md`, created on first use. Any Markdown file with checkbox lines works:
+
+   ```markdown
+   # Tasks
+
+   - [ ] Reply to the design review thread
+   - [ ] Write the quarterly update
+   - [x] Pay the electricity bill
+   ```
+
+3. Lock the screen or let the display sleep, then come back: the prompt appears. Pick a task, choose a length and press **Start**.
+4. Turn on **Launch at Login** in Settings if you want Task Boss running all the time.
+
+## Configuration
+
+Everything is set from the Settings window:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Wake events | Which events show the prompt (screen wake, system wake, unlock, app launch) | All on |
+| Prompt while a timer runs | Also show the prompt on wake when a timer is already going | Off |
+| Wake cooldown | Minimum gap between prompts | 8 seconds |
+| Task file | Path to your Markdown task file | `~/Documents/task-boss-tasks.md` |
+| Daily clear | Clear all checkbox tasks at 4 AM | On |
+| Default timer | Length used by the play button | 25 min |
+| Chime and volume | Time's-up sound, silent during Focus / Do Not Disturb | On, 55% |
+| Show task name in menu bar | Show the task title next to the countdown | Off |
+| Weekly note | Turn the morning picks on or off, and set the note's path | On |
+| Launch at Login | Start Task Boss when you log in | Off |
+
+### Weekly note path
+
+The weekly note path is a template with these tokens:
+
+- `{year}`: the year of that week's Monday
+- `{quarter}`: 1 to 4, from that Monday
+- `{monday}`: that Monday as `YYYY-MM-DD`
+
+The default is `~/Documents/Obsidian/Journal/{year}-Q{quarter}/{monday}.md`. Until this week's note exists, last week's is used. If no note is found, the prompt simply has no weekly-note section.
+
+Suggestions favor tasks that are overdue or due today (the Obsidian Tasks `📅 YYYY-MM-DD` marker), then tasks inside a `> [!NOTE]` goals callout, then tasks due this week, then the rest, rotating across the note's sections. Unchecked boxes under headings named `Dropped`, `Claude tasks` or `Summaries` are skipped.
+
+### Where data is stored
+
+- Your tasks: the Markdown file you chose.
+- Gaming and Browsing hours: `~/Library/Application Support/TaskBoss/activity-log.json` (30 days kept).
+- Settings: the app's standard macOS user defaults (`com.taskboss.app`).
+
+Nothing is sent over the network.
+
+To tell whether Focus / Do Not Disturb is on, Task Boss reads macOS's Focus state. If macOS blocks that, Settings says so; granting Task Boss Full Disk Access makes the check reliable. Without it, the chime still works but may play during Focus.
+
+## Development
+
+```bash
+make test      # run the test suite
+make app       # build dist/Task Boss.app
+make run       # build and open it from dist/
+make install   # launch-check, then install to /Applications
+make stage     # launch-check, then stage for the in-app "Update ready / Restart" button
+make clean     # remove build output
+```
+
+The code is split into:
+
+- `Sources/TaskBossCore/`: the app's logic, with injectable clocks and storage so it can be unit tested (`MarkdownTaskStore`, `TimerEngine`, `DailyResetSchedule`, `WakeEventMonitor`, `WeeklyNote`, …).
+- `Sources/TaskBossApp/`: the AppKit and SwiftUI menu bar item, popover, full-screen overlays and Settings window.
+- `Tests/TaskBossCoreTests/`: XCTest suite using fake clocks, isolated `UserDefaults` and temporary files.
+- `scripts/`: build, test, packaging, install and screenshot scripts used by the `Makefile` and CI.
+
+`TaskBoss --render-previews <dir>` renders the prompt variants with sample data to PNGs, without touching your real task file or settings.
+
+### Packaging
+
+```bash
+make package   # dist/Task-Boss-<version>-macOS.zip and .dmg, with SHA-256 checksums
 ```
 
 To sign with your own Developer ID certificate:
+
 ```bash
 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" make package
 ```
 
-### CI and updates
-GitHub Actions (`.github/workflows/ci.yml`) builds, tests, and launch-checks every push and pull request to `main` on macOS. When something is merged to `main`, a `deploy-local` job on a self-hosted runner (label `taskboss-deploy`) on the owner's Mac builds the app, launch-checks it, and stages it in `~/Library/Application Support/TaskBoss/PendingUpdate/`. The running app notices within a minute and shows **Update ready** with a **Restart** button at the bottom of the menu bar dropdown; Restart quits, installs the new build into place, and reopens it. If Task Boss isn't running, the job installs it directly.
+Set `VERSION=1.2.3` to change the version number.
 
-The launch check (`scripts/launch-check.sh`) runs a copy of the build under a separate bundle ID for a few seconds, so it never disturbs the running app, and fails if the app crashes or exits.
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main` on a GitHub-hosted macOS runner: it runs the tests, builds the app, verifies the bundle and checks that it launches. On pull requests from this repository it also posts screenshots of the prompt as a PR comment, so visual changes are easy to review.
+
+#### Auto-deploy to your own Mac (optional)
+
+The workflow has an optional `deploy-local` job that, after a push to `main`, builds on a [self-hosted runner](https://docs.github.com/actions/hosting-your-own-runners) labeled `taskboss-deploy` and stages the build for the in-app **Update ready / Restart** button. It's off by default. To use it in your fork, register a self-hosted runner on your Mac with that label and set the repository variable `ENABLE_SELF_HOSTED_DEPLOY` to `true`.
+
+GitHub [recommends](https://docs.github.com/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners#self-hosted-runner-security) only using self-hosted runners with private repositories, because a pull request from a fork can change the workflow and run code on that machine. Use it on a private fork.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

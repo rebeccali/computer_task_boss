@@ -18,3 +18,15 @@ dist/
 ._*
 .Spotlight-V100
 .Trashes
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Local environment and secrets
+.env
+.env.*
+*.p12
+*.cer
+*.mobileprovision

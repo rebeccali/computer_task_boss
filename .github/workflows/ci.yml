@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# Jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-test:
@@ -61,11 +70,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: ./scripts/publish-pr-screenshot.sh dist/screenshots
 
-  # Delivers new builds to the Mac that hosts a self-hosted runner (label: taskboss-deploy).
-  # Requires a runner registered on that machine; skipped on PRs.
+  # Optional: delivers new builds to a Mac that hosts a self-hosted runner
+  # (label: taskboss-deploy). Off unless the repository variable
+  # ENABLE_SELF_HOSTED_DEPLOY is set to "true", so forks never queue it.
+  # Only runs on pushes to main, never on pull requests. See README → "Auto-deploy".
   deploy-local:
     needs: build-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.ENABLE_SELF_HOSTED_DEPLOY == 'true'
     runs-on: [self-hosted, macOS, taskboss-deploy]
     steps:
       - name: Checkout
