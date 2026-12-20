@@ -19,6 +19,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            TrackedActivitiesSettings(settings: settings)
+
             Section("When to Show Task Prompt") {
                 Toggle("Screen wakes from sleep (display off → on)", isOn: $settings.triggerOnScreenWake)
                 Toggle("Laptop opens / Mac wakes from sleep", isOn: $settings.triggerOnSystemWake)
@@ -205,6 +207,142 @@ struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             settings.markdownFilePath = url.path
             taskStore.updateFileURL(url, createIfMissing: false)
+        }
+    }
+}
+
+private struct TrackedActivitiesSettings: View {
+    @ObservedObject var settings: AppSettings
+    @State private var editingActivity: PersistentTask?
+
+    var body: some View {
+        let visible = settings.trackedActivities.filter { !$0.isRemoved }
+        let removed = settings.trackedActivities.filter(\.isRemoved)
+
+        Section("Tracked activities") {
+            ForEach(Array(visible.enumerated()), id: \.element.id) { index, activity in
+                HStack(spacing: 8) {
+                    TrackedActivityIcon(name: activity.iconName)
+                        .frame(width: 18)
+                    Text(activity.title)
+                    Spacer()
+                    Toggle("Track \(activity.title)", isOn: Binding(
+                        get: { activity.isEnabled },
+                        set: { enabled in update(activity.id) { $0.isEnabled = enabled } }
+                    ))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    activityButton("Edit \(activity.title)", icon: "pencil") {
+                        editingActivity = activity
+                    }
+                    activityButton("Move \(activity.title) up", icon: "chevron.up") {
+                        move(activity.id, beside: visible[index - 1].id)
+                    }
+                    .disabled(index == 0)
+                    activityButton("Move \(activity.title) down", icon: "chevron.down") {
+                        move(activity.id, beside: visible[index + 1].id)
+                    }
+                    .disabled(index == visible.count - 1)
+                    activityButton("Remove \(activity.title)", icon: "minus.circle") {
+                        update(activity.id) { $0.isRemoved = true }
+                    }
+                }
+            }
+            HStack {
+                Button("Add Activity…") {
+                    editingActivity = PersistentTask(title: "")
+                }
+                if !removed.isEmpty {
+                    Menu("Restore Activity") {
+                        ForEach(removed) { activity in
+                            Button(activity.title) {
+                                update(activity.id) { $0.isRemoved = false }
+                            }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+        }
+        .sheet(item: $editingActivity) { activity in
+            TrackedActivityEditSheet(activity: activity) { edited in
+                if settings.trackedActivities.contains(where: { $0.id == edited.id }) {
+                    update(edited.id) {
+                        $0.title = edited.title
+                        $0.iconName = edited.iconName
+                    }
+                } else {
+                    settings.trackedActivities.append(edited)
+                }
+            }
+        }
+    }
+
+    private func activityButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .labelStyle(.iconOnly)
+                .frame(width: 16, height: 18)
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+    }
+
+    private func update(_ id: String, change: (inout PersistentTask) -> Void) {
+        guard let index = settings.trackedActivities.firstIndex(where: { $0.id == id }) else { return }
+        change(&settings.trackedActivities[index])
+    }
+
+    private func move(_ id: String, beside neighborID: String) {
+        let activities = settings.trackedActivities
+        guard let from = activities.firstIndex(where: { $0.id == id }),
+              let to = activities.firstIndex(where: { $0.id == neighborID }) else { return }
+        settings.trackedActivities.swapAt(from, to)
+    }
+}
+
+private struct TrackedActivityEditSheet: View {
+    let activity: PersistentTask
+    let onSave: (PersistentTask) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var icon = ""
+
+    private var cleanTitle: String { MarkdownTaskDocument.sanitizeTitle(title) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(activity.title.isEmpty ? "Add Activity" : "Edit Activity")
+                .font(.headline)
+            TextField("Name", text: $title)
+            HStack {
+                TextField("SF Symbol name or emoji (optional)", text: $icon)
+                TrackedActivityIcon(name: icon.trimmingCharacters(in: .whitespacesAndNewlines))
+                    .frame(width: 24)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    var edited = activity
+                    edited.title = cleanTitle
+                    edited.iconName = icon.trimmingCharacters(in: .whitespacesAndNewlines)
+                    onSave(edited)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(cleanTitle.isEmpty)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .padding(20)
+        .frame(width: 350)
+        .onAppear {
+            title = activity.title
+            icon = activity.iconName
         }
     }
 }

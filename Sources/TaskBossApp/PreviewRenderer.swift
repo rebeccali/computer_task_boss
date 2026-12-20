@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TaskBossCore
 
-/// `TaskBoss --render-previews <dir>` draws the task prompt with sample data to PNGs and exits.
+/// `TaskBoss --render-previews <dir>` draws app views with sample data to PNGs and exits.
 /// CI uses it to attach screenshots to pull requests. Never touches the real task file, vault or settings.
 @MainActor
 enum PreviewRenderer {
@@ -42,7 +42,9 @@ enum PreviewRenderer {
         try? fm.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: scratch) }
 
-        let defaults = UserDefaults(suiteName: "taskboss.preview.\(UUID().uuidString)") ?? .standard
+        let suiteName = "taskboss.preview.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let persistentStore = PersistentTaskStore(fileURL: scratch.appendingPathComponent("activity.json"))
         let timerEngine = TimerEngine(autoScheduleTicks: false)
@@ -94,6 +96,35 @@ enum PreviewRenderer {
         }
 
         render(name: "menu-bar-item", size: NSSize(width: 520, height: 150), view: AnyView(MenuBarItemPreview()), to: outputDirectory)
+
+        settings.markdownFilePath = "~/Documents/task-boss-tasks.md"
+        let reading = PersistentTask(title: "Reading", iconName: "book.fill")
+        settings.trackedActivities.insert(reading, at: 0)
+        settings.trackedActivities[2].isEnabled = false
+        persistentStore.updateActivities(settings.trackedActivities)
+        let now = Date()
+        persistentStore.recordSession(taskID: reading.id, startedAt: now.addingTimeInterval(-9000), endedAt: now)
+        render(
+            name: "tracked-activities-settings",
+            size: NSSize(width: 520, height: 640),
+            view: AnyView(SettingsView(
+                settings: settings, taskStore: laterStore, launchAtLogin: LaunchAtLoginManager(),
+                onTestChime: {}, onTestPrompt: {}, onTestMorningPrompt: {}, focusStatusProvider: { .inactive }
+            )),
+            to: outputDirectory
+        )
+        render(
+            name: "tracked-activities-popover",
+            size: NSSize(width: 350, height: 435),
+            view: AnyView(MenuBarPopoverView(
+                taskStore: laterStore, persistentStore: persistentStore, timerEngine: timerEngine,
+                settings: settings, updateMonitor: UpdateMonitor(current: nil),
+                onToggleTask: { _ in }, onDeleteTask: { _ in }, onClearTasks: {},
+                onStartTask: { _, _ in }, onOpenFullPrompt: {}, onOpenMarkdownFile: {},
+                onOpenSettings: {}, onRestartForUpdate: {}, onQuit: {}
+            ).background(Color(nsColor: .windowBackgroundColor))),
+            to: outputDirectory
+        )
     }
 
 /// The running-timer menu bar item, with the task name (old default, now a setting) and without.

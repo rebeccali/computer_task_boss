@@ -17,7 +17,7 @@ It's written in Swift with SwiftUI and AppKit and has no third-party dependencie
 - **Tasks in a plain Markdown file.** Tasks are GitHub-style checkboxes (`- [ ]` / `- [x]`) in a `.md` file you choose. Headings, notes and indentation are kept, and edits made in other apps show up live. Add, check off, remove or clear tasks from the prompt or the menu bar.
 - **Daily reset.** Optionally clears all checkbox tasks every day at 4 AM (or on the next wake), so each day starts fresh. Headings and notes stay.
 - **Focus timer.** 15 / 25 / 45 / 60 minutes or any custom length. The menu bar shows the countdown, with Pause, Stop, −10m and +10m. When time's up, a full-screen overlay offers **Mark Done & Pick Next**, **Snooze** or **Switch Task**, with a soft chime that stays quiet while Focus / Do Not Disturb is on.
-- **Gaming and Browsing hours.** Two built-in tasks that can't be checked off. Time spent with a timer running on them is logged locally and shown as a rolling 7-day total.
+- **Tracked activities.** Gaming and Browsing are included by default. Add your own activities in Settings and see how much timer time each logged over the past 7 days.
 - **Morning picks from an Obsidian weekly note (optional).** If you keep a weekly note in Obsidian, the first prompt of each day can suggest a handful of its open tasks and show the rest in a sidebar. Task Boss only reads the note; it never writes to your vault.
 
 ![The menu bar dropdown with a running timer](docs/images/menu-bar.png)
@@ -93,11 +93,16 @@ Everything is set from the Settings window:
 | Wake cooldown | Minimum gap between prompts | 8 seconds |
 | Task file | Path to your Markdown task file | `~/Documents/task-boss-tasks.md` |
 | Daily clear | Clear all checkbox tasks at 4 AM | On |
+| Tracked activities | Add, edit, reorder, remove, restore, or toggle activities | Gaming, Browsing |
 | Default timer | Length used by the play button | 25 min |
 | Chime and volume | Time's-up sound, silent during Focus / Do Not Disturb | On, 55% |
 | Show task name in menu bar | Show the task title next to the countdown | Off |
 | Weekly note | Turn the morning picks on or off, and set the note's path | On |
 | Launch at Login | Start Task Boss when you log in | Off |
+
+### Tracked activities
+
+In Settings, click **Add Activity…** and enter a name and an optional SF Symbol name or emoji. Use the pencil to edit an activity, the arrows to reorder it, and the switch to show or hide it in the task prompt and menu bar popover. Removing or turning off an activity stops its timer and saves any time already tracked. Renaming keeps its history. Use **Restore Activity** to bring back a removed activity with its saved hours.
 
 ### Weekly note path
 
@@ -114,7 +119,7 @@ Suggestions favor tasks that are overdue or due today (the Obsidian Tasks `📅 
 ### Where data is stored
 
 - Your tasks: the Markdown file you chose.
-- Gaming and Browsing hours: `~/Library/Application Support/TaskBoss/activity-log.json` (30 days kept).
+- Tracked activity hours: `~/Library/Application Support/TaskBoss/activity-log.json` (30 days kept).
 - Settings: the app's standard macOS user defaults (`com.taskboss.app`).
 
 Nothing is sent over the network.

@@ -19,15 +19,27 @@ public struct ActivitySession: Codable, Equatable, Sendable {
 }
 
 /// Definition of a persistent (never-completed) tracked task such as Gaming or Browsing.
-public struct PersistentTask: Identifiable, Equatable, Hashable, Sendable {
+public struct PersistentTask: Identifiable, Codable, Equatable, Hashable, Sendable {
     public let id: String
-    public let title: String
-    public let iconName: String
+    public var title: String
+    public var iconName: String
+    public var isEnabled: Bool
+    public var isRemoved: Bool
 
-    public init(id: String, title: String, iconName: String) {
+    public var isTracked: Bool { isEnabled && !isRemoved }
+
+    public init(
+        id: String = "persistent-\(UUID().uuidString)",
+        title: String,
+        iconName: String = "",
+        isEnabled: Bool = true,
+        isRemoved: Bool = false
+    ) {
         self.id = id
         self.title = title
         self.iconName = iconName
+        self.isEnabled = isEnabled
+        self.isRemoved = isRemoved
     }
 
     public var asTaskItem: TaskItem {
@@ -56,13 +68,13 @@ public struct PersistentTask: Identifiable, Equatable, Hashable, Sendable {
     public static let defaults: [PersistentTask] = [.gaming, .browsing]
 }
 
-/// Tracks and persists rolling 7-day usage time for built-in persistent tasks (Gaming, Browsing).
+/// Tracks and persists rolling 7-day usage time for configured tracked activities.
 @MainActor
 public final class PersistentTaskStore: ObservableObject {
     public static let rollingWindowSeconds: TimeInterval = 7 * 24 * 60 * 60
     public static let retentionWindowSeconds: TimeInterval = 30 * 24 * 60 * 60
 
-    public let persistentTasks: [PersistentTask]
+    @Published public private(set) var persistentTasks: [PersistentTask]
     @Published public private(set) var sessions: [ActivitySession] = []
 
     private let fileURL: URL
@@ -81,10 +93,15 @@ public final class PersistentTaskStore: ObservableObject {
         fileURL: URL = defaultStorageURL,
         nowProvider: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.persistentTasks = persistentTasks
+        self.persistentTasks = persistentTasks.filter(\.isTracked)
         self.fileURL = fileURL
         self.nowProvider = nowProvider
         load()
+    }
+
+    /// Call after flushing any timer whose activity is about to stop being tracked.
+    public func updateActivities(_ activities: [PersistentTask]) {
+        persistentTasks = activities.filter(\.isTracked)
     }
 
     public func isPersistentTaskID(_ id: String) -> Bool {
