@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 public final class AppSettings: ObservableObject {
     private enum Keys {
+        static let trackedActivities = "taskboss.trackedActivities"
         static let markdownFilePath = "taskboss.markdownFilePath"
         static let triggerOnScreenWake = "taskboss.triggerOnScreenWake"
         static let triggerOnSystemWake = "taskboss.triggerOnSystemWake"
@@ -26,6 +27,15 @@ public final class AppSettings: ObservableObject {
     }
 
     private let defaults: UserDefaults
+
+    /// Includes removed activities so they can be restored with their original IDs.
+    @Published public var trackedActivities: [PersistentTask] {
+        didSet {
+            if let data = try? JSONEncoder().encode(trackedActivities) {
+                defaults.set(data, forKey: Keys.trackedActivities)
+            }
+        }
+    }
 
     @Published public var markdownFilePath: String {
         didSet { defaults.set(markdownFilePath, forKey: Keys.markdownFilePath) }
@@ -125,6 +135,9 @@ public final class AppSettings: ObservableObject {
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
+        self.trackedActivities = defaults.data(forKey: Keys.trackedActivities)
+            .flatMap { try? JSONDecoder().decode([PersistentTask].self, from: $0) }
+            ?? PersistentTask.defaults
         self.markdownFilePath = defaults.string(forKey: Keys.markdownFilePath) ?? Self.defaultMarkdownPath
         self.triggerOnScreenWake = defaults.object(forKey: Keys.triggerOnScreenWake) as? Bool ?? true
         self.triggerOnSystemWake = defaults.object(forKey: Keys.triggerOnSystemWake) as? Bool ?? true

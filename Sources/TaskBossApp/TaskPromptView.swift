@@ -274,29 +274,30 @@ struct TaskPromptView: View {
                     )
                 }
 
-                // Always-available persistent tasks (Gaming, Browsing) with 7-day rolling hours
-                HStack {
-                    Text("ALWAYS AVAILABLE")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("PAST 7 DAYS")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .tracking(0.6)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.top, 12)
-                .padding(.bottom, 2)
-                .padding(.horizontal, 4)
+                if !persistentStore.persistentTasks.isEmpty {
+                    HStack {
+                        Text("TRACKED ACTIVITIES")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("PAST 7 DAYS")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .tracking(0.6)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
+                    .padding(.horizontal, 4)
 
-                ForEach(persistentStore.persistentTasks) { pTask in
-                    HStack(spacing: 6) {
-                        // Lines up with the check-off column above; tracked activities can't be completed.
-                        Color.clear.frame(width: 26, height: 26)
-                        persistentTaskRow(pTask)
-                        // Keeps rows aligned with the remove button column above; built-ins can't be removed.
-                        Color.clear.frame(width: 26, height: 26)
+                    ForEach(persistentStore.persistentTasks) { pTask in
+                        HStack(spacing: 6) {
+                            // Lines up with the check-off column above; tracked activities can't be completed.
+                            Color.clear.frame(width: 26, height: 26)
+                            persistentTaskRow(pTask)
+                            // Keeps rows aligned with the remove button column above; activity removal is managed in Settings.
+                            Color.clear.frame(width: 26, height: 26)
+                        }
                     }
                 }
             }
@@ -337,7 +338,7 @@ struct TaskPromptView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Clear all tasks (also happens automatically at 4 AM). Gaming and Browsing stay.")
+                .help("Clear all tasks (also happens automatically at 4 AM). Tracked activities stay.")
             }
         }
         .padding(.bottom, 2)
@@ -467,7 +468,7 @@ struct TaskPromptView: View {
             isCustomFieldFocused = false
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: pTask.iconName)
+                TrackedActivityIcon(name: pTask.iconName)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                     .frame(width: 20)

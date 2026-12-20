@@ -247,6 +247,21 @@ public final class TimerEngine: ObservableObject {
         start(taskID: taskID, taskTitle: taskTitle, durationSeconds: seconds)
     }
 
+    /// Updates a renamed task without interrupting its countdown or active segment.
+    public func renameActiveTask(to title: String) {
+        guard title != state.activeTaskTitle else { return }
+        switch state {
+        case .idle:
+            break
+        case .running(let id, _, let endDate, let total):
+            state = .running(taskID: id, taskTitle: title, endDate: endDate, totalDuration: total)
+        case .paused(let id, _, let remaining, let total):
+            state = .paused(taskID: id, taskTitle: title, remaining: remaining, totalDuration: total)
+        case .expired(let id, _, let total):
+            state = .expired(taskID: id, taskTitle: title, totalDuration: total)
+        }
+    }
+
     public func stop() {
         flushActiveSegmentIfRunning()
         stopTicking()

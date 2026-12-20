@@ -39,7 +39,7 @@ final class AppCoordinator: NSObject {
     override init() {
         self.settings = AppSettings()
         self.taskStore = MarkdownTaskStore(fileURL: settings.markdownFileURL)
-        self.persistentStore = PersistentTaskStore()
+        self.persistentStore = PersistentTaskStore(persistentTasks: settings.trackedActivities)
         self.timerEngine = TimerEngine()
         self.wakeMonitor = WakeEventMonitor(settings: settings)
         self.focusDetector = SystemFocusModeDetector()
@@ -77,7 +77,7 @@ final class AppCoordinator: NSObject {
         dailyClearObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         dailyClearObservers.removeAll()
         chimePlayer.stop()
-        timerEngine.stop() // Flushes any active Gaming/Browsing segment to disk
+        timerEngine.stop() // Flushes any active tracked activity segment to disk
         overlayController.close()
     }
 
@@ -188,6 +188,25 @@ final class AppCoordinator: NSObject {
             }
             .store(in: &cancellables)
 
+        settings.$trackedActivities
+            .removeDuplicates()
+            .sink { [weak self] activities in
+                guard let self else { return }
+                if let id = self.timerEngine.state.activeTaskID, self.persistentStore.isPersistentTaskID(id) {
+                    if let activity = activities.first(where: { $0.id == id && $0.isTracked }) {
+                        self.timerEngine.renameActiveTask(to: activity.title)
+                    } else {
+                        self.timerEngine.stop()
+                        self.chimePlayer.stop()
+                        if self.overlayController.activeMode == .timeUp {
+                            self.overlayController.close()
+                        }
+                    }
+                }
+                self.persistentStore.updateActivities(activities)
+            }
+            .store(in: &cancellables)
+
         settings.$showTaskNameInMenuBar
             .removeDuplicates()
             .receive(on: RunLoop.main)
@@ -282,7 +301,7 @@ final class AppCoordinator: NSObject {
                 isPaused: false,
                 maxTaskCharacters: menuBarTaskCharacters
             )
-            signature = "running|\(label)"
+            signature = "running|\(label)|\(taskTitle)"
             icon = runningIcon
             imagePosition = .imageLeading
             title = " \(label)"
@@ -295,7 +314,7 @@ final class AppCoordinator: NSObject {
                 isPaused: true,
                 maxTaskCharacters: menuBarTaskCharacters
             )
-            signature = "paused|\(label)"
+            signature = "paused|\(label)|\(taskTitle)"
             icon = pausedIcon
             imagePosition = .imageLeading
             title = " \(label)"
@@ -376,7 +395,7 @@ final class AppCoordinator: NSObject {
         }
     }
 
-    /// Removes every Markdown task. Gaming/Browsing and their hour log are untouched.
+    /// Removes every Markdown task. Tracked activities and their hour log stay.
     /// A timer running on a Markdown task is stopped, since its task no longer exists.
     private func clearAllTasks() {
         if let activeID = timerEngine.state.activeTaskID, !persistentStore.isPersistentTaskID(activeID) {

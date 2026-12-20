@@ -28,6 +28,96 @@ final class PersistentTaskStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testActivitySettingsDefaultWithNoSavedList() throws {
+        let suite = "taskboss.activities.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(AppSettings(defaults: defaults).trackedActivities, [.gaming, .browsing])
+    }
+
+    @MainActor
+    func testLoadLegacySettings() throws {
+        let suite = "taskboss.activities.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Old releases saved individual plist keys with no activity list.
+        defaults.setPersistentDomain([
+            "taskboss.markdownFilePath": "/tmp/old-tasks.md",
+            "taskboss.triggerOnUnlock": false,
+            "taskboss.defaultPresetMinutes": 45
+        ], forName: suite)
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.markdownFilePath, "/tmp/old-tasks.md")
+        XCTAssertFalse(settings.triggerOnUnlock)
+        XCTAssertEqual(settings.defaultPresetMinutes, 45)
+        XCTAssertEqual(settings.trackedActivities, [.gaming, .browsing])
+    }
+
+    @MainActor
+    func testEditedActivitiesRoundTrip() throws {
+        let suite = "taskboss.activities.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = AppSettings(defaults: defaults)
+        let reading = PersistentTask(title: "Reading", iconName: "📚")
+        settings.trackedActivities.append(reading)
+        settings.trackedActivities[2].title = "Reading fiction"
+        settings.trackedActivities[1].isEnabled = false
+        settings.trackedActivities[0].isRemoved = true
+        settings.trackedActivities.swapAt(0, 2)
+
+        let reloaded = AppSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.trackedActivities, settings.trackedActivities)
+        XCTAssertEqual(reloaded.trackedActivities.map(\.id), [reading.id, PersistentTask.browsing.id, PersistentTask.gaming.id])
+        XCTAssertEqual(reloaded.trackedActivities.filter(\.isTracked).map(\.title), ["Reading fiction"])
+
+        settings.trackedActivities = []
+        XCTAssertEqual(AppSettings(defaults: defaults).trackedActivities, [])
+    }
+
+    @MainActor
+    func testRenamingKeepsHistory() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("activity-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let clock = PersistentTestClock()
+        let store = PersistentTaskStore(fileURL: file, nowProvider: { clock.now })
+        var activity = PersistentTask.gaming
+        store.recordSession(taskID: activity.id, startedAt: clock.now.addingTimeInterval(-3600), endedAt: clock.now)
+
+        activity.title = "Video games"
+        store.updateActivities([activity])
+        XCTAssertEqual(store.taskItems.map(\.title), ["Video games"])
+        let reloaded = PersistentTaskStore(persistentTasks: [activity], fileURL: file, nowProvider: { clock.now })
+        XCTAssertEqual(reloaded.secondsInPast7Days(for: activity.id), 3600)
+    }
+
+    @MainActor
+    func testRemovalKeepsLogDataForRestoredActivity() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("activity-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let clock = PersistentTestClock()
+        let store = PersistentTaskStore(fileURL: file, nowProvider: { clock.now })
+        var activity = PersistentTask.gaming
+        store.recordSession(taskID: activity.id, startedAt: clock.now.addingTimeInterval(-1800), endedAt: clock.now)
+        let original = try Data(contentsOf: file)
+
+        activity.isRemoved = true
+        store.updateActivities([activity])
+        XCTAssertTrue(store.taskItems.isEmpty)
+        let afterRemoval = try Data(contentsOf: file)
+        XCTAssertEqual(afterRemoval, original)
+        let reloaded = PersistentTaskStore(persistentTasks: [activity], fileURL: file, nowProvider: { clock.now })
+        XCTAssertTrue(reloaded.taskItems.isEmpty)
+        activity.isRemoved = false
+        reloaded.updateActivities([activity])
+        XCTAssertEqual(reloaded.taskItems.map(\.id), [activity.id])
+        XCTAssertEqual(reloaded.secondsInPast7Days(for: activity.id), 1800)
+    }
+
+    @MainActor
     func testRolling7DayWindowBoundaryClampingAndFormatting() {
         let tempFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("activity-window-\(UUID().uuidString).json")

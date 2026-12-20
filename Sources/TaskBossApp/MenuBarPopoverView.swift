@@ -186,25 +186,26 @@ struct MenuBarPopoverView: View {
                     }
                 }
 
-                // Always-available tracked activities (never completed)
-                Divider()
-                    .padding(.vertical, 6)
+                if !persistentStore.persistentTasks.isEmpty {
+                    Divider()
+                        .padding(.vertical, 6)
 
-                HStack {
-                    Text("TRACKED")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("PAST 7 DAYS")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 2)
+                    HStack {
+                        Text("TRACKED")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .tracking(0.6)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("PAST 7 DAYS")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 2)
 
-                ForEach(persistentStore.persistentTasks) { pTask in
-                    popoverPersistentRow(pTask)
+                    ForEach(persistentStore.persistentTasks) { pTask in
+                        popoverPersistentRow(pTask)
+                    }
                 }
 
                 if !taskStore.completedTasks.isEmpty {
@@ -313,7 +314,7 @@ struct MenuBarPopoverView: View {
         let hoursText = persistentStore.formattedPast7Days(for: pTask.id, extraActiveSeconds: extra)
 
         return HStack(spacing: 10) {
-            Image(systemName: pTask.iconName)
+            TrackedActivityIcon(name: pTask.iconName)
                 .font(.system(size: 14))
                 .foregroundStyle(isActive ? Color.accentColor : .secondary)
                 .frame(width: 18)
@@ -454,7 +455,7 @@ struct MenuBarPopoverView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.red)
-                .help("Remove every task from your Markdown file (Gaming and Browsing stay)")
+                .help("Remove every task from your Markdown file (tracked activities stay)")
 
                 Button("Cancel") {
                     isConfirmingClear = false
